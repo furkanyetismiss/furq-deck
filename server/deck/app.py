@@ -227,7 +227,9 @@ async def run_command(hub: Hub, ws: WebSocket, msg: dict) -> str | None:
     elif cmd == "set_theme":
         preset = str(msg.get("preset", "")).strip().lower()
         hub.cfg.replace_layout({
-            "theme": {**hub.cfg.theme, "preset": preset, "mode": "light" if preset == "ceramic" else "dark"}
+            "pages": hub.cfg.pages,
+            "settings": hub.cfg.settings,
+            "theme": {**hub.cfg.theme, "preset": preset, "mode": "light" if preset == "ceramic" else "dark"},
         })
         await hub.send_all(hub.layout())
     else:

@@ -381,3 +381,14 @@ def test_nebula_jpg_falls_back_to_transparent_png():
     assert found is not None
     assert found.name == "nebula_app-windows.png"
     assert found.suffix == ".png"
+
+
+def test_ws_set_theme_updates_layout(app):
+    with TestClient(app, client=LAN) as c, _ws(c, app) as ws:
+        ws.receive_text()  # layout
+        ws.receive_text()  # state
+        ws.send_text(json.dumps({"cmd": "set_theme", "preset": "nord"}))
+        updated = json.loads(ws.receive_text())
+        assert updated["type"] == "layout"
+        assert updated["theme"]["preset"] == "nord"
+        assert app.state.hub.cfg.theme["preset"] == "nord"
