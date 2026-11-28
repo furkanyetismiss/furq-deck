@@ -1,0 +1,5 @@
+config.json
+config.tmp
+.venv/
+__pycache__/
+icons/steam_*.jpg

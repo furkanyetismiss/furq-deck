@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="tr" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furq! deck</title>
+<link rel="stylesheet" href="/static/fonts/fonts.css">
+<link rel="stylesheet" href="/static/admin/admin.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot">F!</span> <span>Furq! deck</span></div>
+  <div class="pair" title="Telefonda Furq! deck uygulamasını açıp bu bilgileri gir">
+    <div><small>Telefon adresi</small><b id="urls">—</b></div>
+    <div><small>Eşleştirme kodu</small><span class="code" id="code">------</span></div>
+    <button id="regen" title="Yeni kod üretir, bağlı telefonları çıkarır">Kodu yenile</button>
+  </div>
+  <div class="theme" aria-label="Tema">
+    <div id="swatches" class="theme"></div>
+    <input type="color" id="accent" aria-label="Özel vurgu rengi">
+    <select id="mode" aria-label="Açık/koyu">
+      <option value="dark">Koyu (Nebula OLED)</option>
+      <option value="auto">Otomatik (gündüz açık)</option>
+      <option value="light">Açık (Gümüş kasa)</option>
+    </select>
+  </div>
+  <span class="spacer"></span>
+  <span class="conn-pill" id="conn">…</span>
+  <span class="status" id="status"></span>
+  <button class="primary" id="save">Kaydet ve telefona gönder</button>
+</header>
+
+<main>
+  <aside class="col">
+    <h2>Sayfalar</h2>
+    <div class="pages" id="pages"></div>
+    <div class="page-tools">
+      <button id="pageAdd" title="Sayfa ekle">＋</button>
+      <button id="pageUp" title="Yukarı taşı">↑</button>
+      <button id="pageDown" title="Aşağı taşı">↓</button>
+      <button id="pageDel" class="danger" title="Sayfayı sil">✕</button>
+    </div>
+    <div class="settings" id="pageSettings"></div>
+    <h2 style="margin-top:22px">Genel ayarlar</h2>
+    <div class="settings">
+      <label>Bilgisayar adı (telefonda görünür)<input id="pcName" maxlength="32" placeholder="ör. Furkan'ın PC'si"></label>
+      <label>Tuş boyutu
+        <select id="columns"><option value="3">Çok büyük · 3 sütun</option><option value="4">Büyük · 4 sütun</option>
+          <option value="5">Orta · 5 sütun</option><option value="6">Küçük · 6 sütun</option></select></label>
+      <label>Saat ekranı (dakika boşta kalınca, 0 = kapalı)<input id="idle" type="number" min="0" max="120"></label>
+    </div>
+  </aside>
+
+  <section class="col deck-col">
+    <div class="grid-head">
+      <h2 id="gridTitle">Tuşlar</h2>
+      <button id="folderBack" hidden>← Sayfaya dön</button>
+      <span class="hint">Sürükleyerek sırala · tıklayarak düzenle</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <aside class="col editor-col">
+    <h2>Tuş ayarları</h2>
+    <div class="editor" id="editor"><p class="hint">Düzenlemek için bir tuşa tıkla ya da “＋ Tuş ekle” ile yeni tuş oluştur.</p></div>
+  </aside>
+</main>
+
+<dialog id="kindDlg"><div class="dlg">
+  <h3>Ne eklemek istersin?</h3>
+  <div class="kind-grid" id="kindGrid"></div>
+  <div class="dlg-foot"><button data-close>Vazgeç</button></div>
+</div></dialog>
+
+<dialog id="pickDlg"><div class="dlg">
+  <h3 id="pickTitle">Seç</h3>
+  <input id="pickSearch" placeholder="Ara…">
+  <div class="pick" id="pickList">Yükleniyor…</div>
+  <div class="dlg-foot"><button data-close>Kapat</button></div>
+</div></dialog>
+
+<dialog id="iconDlg"><div class="dlg icon-dlg">
+  <div class="icon-dlg-head">
+    <h3>İkon seç</h3>
+    <span class="muted" id="iconCount"></span>
+  </div>
+  <input id="iconSearch" placeholder="İkon ara… (ör. discord, mic, spotify, youtube, clip)">
+  <div class="icon-tabs" id="iconTabs"></div>
+  <div class="icon-grid" id="iconList"></div>
+  <div class="dlg-foot">
+    <label class="check" style="margin-right:auto"><input type="file" id="iconUpload" accept=".png,.jpg,.jpeg,.svg" hidden>
+      <button id="iconUploadBtn" type="button">Kendi resmini yükle…</button></label>
+    <button id="iconClear">İkonu kaldır</button>
+    <button data-close>Kapat</button>
+  </div>
+</div></dialog>
+
+<script src="/static/admin/admin.js"></script>
+</body>
+</html>

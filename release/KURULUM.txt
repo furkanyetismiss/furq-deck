@@ -1,0 +1,29 @@
+Furq! deck 1.0.0 — eski telefonunu PC için kontrol paneline çevirir
+
+1) BİLGİSAYAR (Windows 10/11)
+   - "Furq Deck.exe" dosyasını çalıştır.
+   - Windows "bilinmeyen yayımcı" (SmartScreen) uyarısı verirse:
+     "Ek bilgi" -> "Yine de çalıştır".
+   - "Güvenlik duvarı izni gerekiyor" sorusuna EVET, ardından gelen
+     Windows yönetici onayına EVET de. (Sadece aynı ağdaki cihazlara izin verilir.)
+   - Açılan pencerede telefonda gireceğin 6 haneli kod görünür.
+   - Pencereyi kapatınca uygulama sağ alttaki tepsi simgesinde çalışmaya devam eder.
+     Tepsi simgesine sağ tık -> "Windows ile başlat" ile otomatik açılmasını sağlayabilirsin.
+
+2) TELEFON (Android 7+)
+   - "Furq-Deck.apk" dosyasını telefona at ve aç (bilinmeyen kaynaklardan
+     yüklemeye izin ver).
+   - İlk açılışta "yakındaki cihazlar" iznine İZİN VER.
+   - Telefon ve PC aynı Wi-Fi/modemde olmalı. Uygulama PC'yi kendisi bulur;
+     listeden seç, kodu gir, "Bağlan".
+   - Ayarlara dönmek için sol üstteki F! logosuna uzun bas.
+
+3) ÖZELLEŞTİRME
+   - PC'deki Furq! deck penceresinden: sayfalar, tuşlar, ikonlar, renkler,
+     makrolar, otomatik sayfa geçişi, tuş boyutu.
+   - Değişiklikler "Kaydet ve telefona gönder" ile anında telefona gider.
+
+Notlar
+   - Discord sustur/sağırlaştır tuşları için Discord > Tuş Atamaları'na
+     Ctrl+Shift+F9 ve Ctrl+Shift+F10 ekle.
+   - Klip tuşu AMD Instant Replay kısayolunu (Ctrl+Shift+S) gönderir.

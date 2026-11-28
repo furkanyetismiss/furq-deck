@@ -1,0 +1,36 @@
+# Secrets, personal notes & local machine configs (NEVER commit)
+PLAN.md
+design/
+server/config.json
+server/config.v1.bak.json
+server/config.tmp
+phone/android/key.properties
+phone/android/*.jks
+phone/android/local.properties
+
+# Python & PyInstaller build artifacts
+server/.venv/
+server/build/
+server/dist/
+server/icons/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Flutter & Android build artifacts
+phone/.dart_tool/
+phone/.idea/
+phone/build/
+phone/android/.gradle/
+phone/android/.kotlin/
+phone/android/app/debug/
+phone/android/app/profile/
+phone/android/app/release/
+*.iml
+
+# Packaged binaries are tracked inside release/ for direct GitHub downloads.
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
