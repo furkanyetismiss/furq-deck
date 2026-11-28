@@ -34,10 +34,14 @@ def find_icon(name: str) -> Path | None:
     """Resolve an icon file name (no paths allowed) in user then built-in dirs."""
     if not name or name != Path(name).name:
         return None
-    for base in (USER_ICONS, BUILTIN_ICONS):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
+    candidates = [name]
+    if name.startswith("nebula_") and name.lower().endswith(".jpg"):
+        candidates.append(Path(name).with_suffix(".png").name)
+    for cname in candidates:
+        for base in (USER_ICONS, BUILTIN_ICONS):
+            candidate = base / cname
+            if candidate.is_file():
+                return candidate
     return None
 
 

@@ -268,10 +268,11 @@ button { cursor: pointer; }
   transition: border-color .14s ease, background .14s ease, filter .14s ease;
 }
 
-/* Real Nebula 288x288 JPG icons: pitch black ground melts on nebula, crisp rounded key on other themes */
-.keycap.nebula { background: #000000; }
+/* Transparent Nebula RGBA PNG icons: inherit active theme's key surface cleanly */
+.keycap.nebula { background: var(--key-bg); }
 :root[data-theme="nebula"] .keycap.nebula { border: 0; }
 .keycap.nebula > img { width: 100%; height: 100%; object-fit: contain; display: block; }
+:root[data-theme="ceramic"] .keycap.nebula > img { filter: brightness(.86) saturate(1.12); }
 
 /* Non-Nebula keys in NEBULA theme: pure #000000 + exact Nebula rounded outline (zero card background) */
 :root[data-theme="nebula"] .keycap { border: 0; }

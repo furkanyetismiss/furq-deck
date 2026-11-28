@@ -60,7 +60,7 @@
   }
   const status = (msg, cls = "") => { const s = $("status"); s.textContent = msg; s.className = "status " + cls; };
   function markDirty() { dirty = true; status("Kaydedilmemiş değişiklik var", "dirty"); }
-  const iconUrl = (n) => "/icons/" + encodeURIComponent(n);
+  const iconUrl = (n) => "/icons/" + encodeURIComponent(n) + "?v=2";
   function maskEl(name) { const m = el("span", { className: "mask" }); m.style.setProperty("--icon", `url("${iconUrl(name)}")`); return m; }
   const slug = (s) => (s.toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "tus").slice(0, 24);

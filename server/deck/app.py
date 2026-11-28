@@ -224,6 +224,12 @@ async def run_command(hub: Hub, ws: WebSocket, msg: dict) -> str | None:
         await hub.send(ws, {"type": "monitors", "monitors": await asyncio.to_thread(system.monitors)})
     elif cmd == "brightness":
         await asyncio.to_thread(system.set_brightness, int(msg.get("index", -1)), int(msg.get("value", 0)))
+    elif cmd == "set_theme":
+        preset = str(msg.get("preset", "")).strip().lower()
+        hub.cfg.replace_layout({
+            "theme": {**hub.cfg.theme, "preset": preset, "mode": "light" if preset == "ceramic" else "dark"}
+        })
+        await hub.send_all(hub.layout())
     else:
         raise ValueError(f"unknown cmd {cmd!r}")
 
@@ -365,7 +371,7 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
             raise HTTPException(404, "icon not found")
         return FileResponse(found, media_type=ICON_TYPES[found.suffix.lower()], headers={
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
-            "X-Content-Type-Options": "nosniff", "Cache-Control": "max-age=3600"})
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"})
 
     @app.get("/api/info")
     async def public_info():

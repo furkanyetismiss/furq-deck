@@ -24,7 +24,7 @@
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400);
   }
   const send = (obj) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(obj)); };
-  const iconUrl = (name) => "/icons/" + encodeURIComponent(name);
+  const iconUrl = (name) => "/icons/" + encodeURIComponent(name) + "?v=2";
   function setMask(node, name) { node.style.setProperty("--icon", `url("${iconUrl(name)}")`); node.dataset.icon = name; }
   const maskEl = (name, cls = "mask") => { const m = el("span", { className: cls }); setMask(m, name); return m; };
   document.querySelectorAll(".mask[data-icon]").forEach((m) => setMask(m, m.dataset.icon));
@@ -120,6 +120,29 @@
       .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
+  const THEMES = [
+    ["nebula", "Nebula (OLED)"],
+    ["studio", "Studio (Mat Koyu)"],
+    ["ceramic", "Ceramic (Açık)"],
+    ["nord", "Nord (Buzul)"],
+    ["mocha", "Mocha (Sıcak)"],
+  ];
+  function renderThemeChoices() {
+    const box = $("themeChoices");
+    if (!box) return;
+    const cur = document.documentElement.dataset.theme || "nebula";
+    box.textContent = "";
+    for (const [id, label] of THEMES) {
+      const b = el("button", { className: id === cur ? "on" : "", textContent: label });
+      b.addEventListener("click", () => {
+        haptic(8);
+        S.theme = { ...S.theme, preset: id, mode: id === "ceramic" ? "light" : "dark" };
+        applyTheme();
+        send({ cmd: "set_theme", preset: id });
+      });
+      box.append(b);
+    }
+  }
   function applyTheme() {
     const accent = S.theme.accent || "#40e0d0";
     const root = document.documentElement;
@@ -129,6 +152,7 @@
     let preset = S.theme.preset || "nebula";
     if (!S.theme.preset && S.theme.mode === "light") preset = "ceramic";
     root.dataset.theme = preset;
+    renderThemeChoices();
   }
   setInterval(applyTheme, 60_000);
 

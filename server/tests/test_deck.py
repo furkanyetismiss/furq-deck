@@ -373,3 +373,11 @@ def test_new_tile_kinds_validated():
         validate_tile({"id": "badw", "kind": "window_op", "label": "X", "op": "destroy"})
     with pytest.raises(ConfigError):
         validate_tile({"id": "bado", "kind": "output_toggle", "label": "X", "devices": ["a", "b", "c"]})
+
+
+def test_nebula_jpg_falls_back_to_transparent_png():
+    from deck import paths
+    found = paths.find_icon("nebula_app-windows.jpg")
+    assert found is not None
+    assert found.name == "nebula_app-windows.png"
+    assert found.suffix == ".png"

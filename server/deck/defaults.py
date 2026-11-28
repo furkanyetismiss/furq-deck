@@ -38,15 +38,15 @@ CODING_APPS = [
     (r"^GitHub Desktop$", "github", "GitHub Desktop"),
 ]
 NEBULA_APP_ICONS = {
-    "discord": "nebula_app-discord.jpg",
-    "spotify": "nebula_app-spotify.jpg",
-    "whatsapp": "nebula_app-whatsapp.jpg",
-    "obs": "nebula_app-obs.jpg",
-    "steam": "nebula_app-steam.jpg",
-    "xbox": "nebula_app-xbox.jpg",
+    "discord": "nebula_app-discord.png",
+    "spotify": "nebula_app-spotify.png",
+    "whatsapp": "nebula_app-whatsapp.png",
+    "obs": "nebula_app-obs.png",
+    "steam": "nebula_app-steam.png",
+    "xbox": "nebula_app-xbox.png",
 }
 WEB_TILES = [
-    {"id": "youtube", "kind": "launch", "label": "YouTube", "icon": "nebula_web-youtube.jpg",
+    {"id": "youtube", "kind": "launch", "label": "YouTube", "icon": "nebula_web-youtube.png",
      "target": "https://www.youtube.com"},
 ]
 WINDOW_TILES = [
@@ -54,17 +54,17 @@ WINDOW_TILES = [
     {"id": "alt-tab", "kind": "hotkey", "label": "Önceki pencere", "icon": "ph_stack.svg", "keys": ["alt", "tab"]},
 ]
 CONTROL_TILES = [
-    {"id": "mic", "kind": "mic_toggle", "label": "Mikrofon", "icon": "nebula_mic-on.jpg"},
-    {"id": "mute", "kind": "mute_toggle", "label": "Ses", "icon": "nebula_audio-mixer-audio-on.jpg"},
+    {"id": "mic", "kind": "mic_toggle", "label": "Mikrofon", "icon": "nebula_mic-on.png"},
+    {"id": "mute", "kind": "mute_toggle", "label": "Ses", "icon": "nebula_audio-mixer-audio-on.png"},
     {"id": "discord-mute", "kind": "hotkey", "label": "Discord sustur", "icon": "ph_microphone-slash.svg",
      "keys": ["ctrl", "shift", "f9"]},
     {"id": "discord-deafen", "kind": "hotkey", "label": "Discord sağırlaştır", "icon": "ph_headphones.svg",
      "keys": ["ctrl", "shift", "f10"]},
-    {"id": "clip", "kind": "hotkey", "label": "Klip (son 30 sn)", "icon": "nebula_clip-create.jpg",
+    {"id": "clip", "kind": "hotkey", "label": "Klip (son 30 sn)", "icon": "nebula_clip-create.png",
      "keys": ["ctrl", "shift", "s"]},
-    {"id": "shot", "kind": "hotkey", "label": "Ekran görüntüsü", "icon": "nebula_screenshot.jpg", "keys": ["win", "shift", "s"]},
-    {"id": "desktop", "kind": "hotkey", "label": "Masaüstü", "icon": "nebula_app-windows.jpg", "keys": ["win", "d"]},
-    {"id": "taskmgr", "kind": "hotkey", "label": "Görev Yön.", "icon": "nebula_cpu-usage.jpg", "keys": ["ctrl", "shift", "esc"]},
+    {"id": "shot", "kind": "hotkey", "label": "Ekran görüntüsü", "icon": "nebula_screenshot.png", "keys": ["win", "shift", "s"]},
+    {"id": "desktop", "kind": "hotkey", "label": "Masaüstü", "icon": "nebula_app-windows.png", "keys": ["win", "d"]},
+    {"id": "taskmgr", "kind": "hotkey", "label": "Görev Yön.", "icon": "nebula_cpu-usage.png", "keys": ["ctrl", "shift", "esc"]},
 ]
 SLIDER_TILES = [
     {"id": "discord-vol", "kind": "slider", "label": "Discord sesi", "icon": "ph_headphones.svg", "target": "app:Discord"},
