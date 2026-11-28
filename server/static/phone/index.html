@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-mode="dark">
+<html lang="tr" data-theme="nebula">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -26,7 +26,6 @@
       </div>
       <button class="np-chip" id="npChip" aria-label="Şu an çalan" hidden>
         <img id="chipArt" alt="">
-        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="chipText"></span>
       </button>
       <div class="status-pill">
@@ -38,34 +37,24 @@
     <main class="grid" id="grid" aria-label="Tuşlar"></main>
 
     <section class="media" id="media" aria-label="Medya" hidden>
-      <div class="media-art" id="mediaArt">
-        <div class="np-bg" id="npBg"></div>
-        <div class="art-frame">
+      <div class="media-art">
+        <div class="art-box">
           <span class="mask art-empty" data-icon="ph_waveform.svg"></span>
           <img id="npThumb" alt="">
         </div>
       </div>
       <div class="media-info">
-        <div class="np-meta-row">
-          <div class="np-src" id="npSrc"></div>
-          <span class="eq np-eq" id="npEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        </div>
+        <div class="np-src" id="npSrc"></div>
         <div class="np-title" id="npTitle">Bir şey çalmıyor</div>
         <div class="np-artist" id="npArtist"></div>
         <div class="np-prog">
           <div class="np-bar"><div id="npBar"></div></div>
-          <div class="np-times"><span id="npPos">00:00</span><span id="npDur">00:00</span></div>
+          <div class="np-times"><span id="npPos">0:00</span><span id="npDur">0:00</span></div>
         </div>
         <div class="np-ctrl">
-          <button data-media="prev" class="neb-ctrl" aria-label="Önceki">
-            <img src="/icons/nebula_multimedia-previous-track.jpg" alt="">
-          </button>
-          <button data-media="play_pause" class="neb-ctrl main" id="npPlayBtn" aria-label="Oynat/Durdur">
-            <img src="/icons/nebula_multimedia-play-pause.jpg" alt="">
-          </button>
-          <button data-media="next" class="neb-ctrl" aria-label="Sonraki">
-            <img src="/icons/nebula_multimedia-next-track.jpg" alt="">
-          </button>
+          <button data-media="prev" aria-label="Önceki"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+          <button data-media="play_pause" class="main" aria-label="Oynat/Durdur"><svg viewBox="0 0 24 24" id="npPlayIcon"><path d="M7 5v14l12-7z"/></svg></button>
+          <button data-media="next" aria-label="Sonraki"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
         </div>
         <div class="sources" id="sources"></div>
       </div>
@@ -118,7 +107,6 @@
   </section>
 
   <section class="idle" id="idle" aria-label="Saat">
-    <div class="idle-glow" aria-hidden="true"></div>
     <div class="idle-time" id="idleTime">--:--</div>
     <div class="idle-date" id="idleDate"></div>
     <div class="idle-media" id="idleMedia"></div>

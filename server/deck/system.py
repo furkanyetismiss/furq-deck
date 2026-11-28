@@ -163,3 +163,34 @@ def set_brightness(index: int, value: int) -> None:
 
     if not any(_with_monitors(write)):
         raise ValueError("monitör bulunamadı ya da ayar uygulanamadı")
+
+
+# ---------------------------------------------------------------- Wake-on-LAN MAC
+def mac_address() -> str:
+    """Primary active NIC MAC address as AA:BB:CC:DD:EE:FF (prefers Ethernet), or ''."""
+    try:
+        stats = psutil.net_if_stats()
+        addrs = psutil.net_if_addrs()
+    except Exception:
+        return ""
+    candidates: list[tuple[int, str]] = []
+    for name, items in addrs.items():
+        st = stats.get(name)
+        if not st or not st.isup:
+            continue
+        lname = name.lower()
+        if any(skip in lname for skip in ("loopback", "virtual", "vethernet", "vmware", "wsl", "tailscale", "vpn")):
+            continue
+        has_ipv4 = any(a.family.name == "AF_INET" and not a.address.startswith(("127.", "169.254.")) for a in items)
+        if not has_ipv4:
+            continue
+        mac = next((a.address for a in items if a.family.name == "AF_LINK" and len(a.address) >= 17), "")
+        if not mac:
+            continue
+        norm = mac.replace("-", ":").upper()
+        if norm == "00:00:00:00:00:00":
+            continue
+        prio = 0 if ("ethernet" in lname or "eth" in lname) else 1
+        candidates.append((prio, norm))
+    candidates.sort()
+    return candidates[0][1] if candidates else ""

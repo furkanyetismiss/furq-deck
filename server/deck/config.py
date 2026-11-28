@@ -14,8 +14,10 @@ from typing import Any
 
 SCHEMA_VERSION = 2
 TILE_KINDS = {"launch", "hotkey", "media", "mic_toggle", "mute_toggle", "power", "macro", "windows",
-              "slider", "live", "folder"}
+              "slider", "live", "folder", "output_toggle", "timer", "window_op"}
 LIVE_SOURCES = {"clock", "date", "cpu", "gpu", "ram", "media"}
+WINDOW_OPS = {"always_on_top", "move_monitor", "snap_left", "snap_right", "maximize"}
+MAX_TIMER_SECONDS = 86_400
 _SLIDER_RE = re.compile(r"^(master|mic|app:[^\s:][^:]{0,63}|brightness:\d)$")
 MAX_FOLDER_TILES = 24
 MAX_AUTO_APPS = 20
@@ -36,7 +38,8 @@ MAX_MACRO_STEPS = 20
 MAX_DELAY_MS = 10_000
 MAX_TYPE_TEXT = 200
 DEFAULT_ACCENT = "#40e0d0"  # RGB turquoise (64, 224, 208)
-DEFAULT_THEME = {"accent": DEFAULT_ACCENT, "mode": "auto"}  # auto: light 07-19, dark otherwise
+THEME_PRESETS = ("nebula", "studio", "ceramic", "nord", "mocha")
+DEFAULT_THEME = {"accent": DEFAULT_ACCENT, "mode": "auto", "preset": "nebula"}
 DEFAULT_SETTINGS = {"idle_minutes": 5, "pc_name": "", "columns": 4}
 
 
@@ -138,6 +141,18 @@ def validate_tile(raw: Any, nested: bool = False) -> dict:
         if not isinstance(inner, list) or not 1 <= len(inner) <= MAX_FOLDER_TILES:
             raise ConfigError(f"{where}folder 'tiles' must list 1-{MAX_FOLDER_TILES} tiles")
         tile["tiles"] = [validate_tile(t, nested=True) for t in inner]
+    elif kind == "output_toggle":
+        devs = raw.get("devices", [])
+        if not isinstance(devs, list) or len(devs) > 2 or not all(isinstance(d, str) and len(d) <= 120 for d in devs):
+            raise ConfigError(f"{where}output_toggle 'devices' must list up to 2 device names/ids")
+        tile["devices"] = [d.strip() for d in devs if d.strip()]
+    elif kind == "timer":
+        sec = raw.get("seconds", 1500)
+        if isinstance(sec, bool) or not isinstance(sec, int) or not 0 <= sec <= MAX_TIMER_SECONDS:
+            raise ConfigError(f"{where}timer 'seconds' must be 0-{MAX_TIMER_SECONDS}")
+        tile["seconds"] = sec
+    elif kind == "window_op":
+        tile["op"] = _choice(raw, "op", WINDOW_OPS, where)
     return tile
 
 
@@ -186,7 +201,8 @@ def validate_pages(raw: Any) -> list[dict]:
 def validate_theme(raw: Any) -> dict:
     raw = raw if isinstance(raw, dict) else {}
     mode = raw.get("mode") if raw.get("mode") in ("light", "dark", "auto") else "auto"
-    return {"accent": _color(raw.get("accent"), DEFAULT_ACCENT), "mode": mode}
+    preset = raw.get("preset") if raw.get("preset") in THEME_PRESETS else "nebula"
+    return {"accent": _color(raw.get("accent"), DEFAULT_ACCENT), "mode": mode, "preset": preset}
 
 
 def validate_settings(raw: Any) -> dict:

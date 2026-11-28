@@ -77,8 +77,10 @@ def test_pages_must_not_be_empty():
 
 
 def test_theme_and_settings_defaults_and_bounds():
-    assert validate_theme({"accent": "nope", "mode": "neon"}) == {"accent": "#40e0d0", "mode": "auto"}
-    assert validate_theme({"accent": "#123456", "mode": "dark"}) == {"accent": "#123456", "mode": "dark"}
+    assert validate_theme({"accent": "nope", "mode": "neon", "preset": "bogus"}) == {
+        "accent": "#40e0d0", "mode": "auto", "preset": "nebula"}
+    assert validate_theme({"accent": "#123456", "mode": "dark", "preset": "nord"}) == {
+        "accent": "#123456", "mode": "dark", "preset": "nord"}
     with pytest.raises(ConfigError):
         validate_settings({"idle_minutes": 500})
 
@@ -355,3 +357,19 @@ def test_auto_page_matching():
     assert match_auto_page(r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\cs2.exe", pages) == "oyun"
     assert match_auto_page(r"C:\Windows\notepad.exe", pages) is None
     assert match_auto_page("", pages) is None
+
+
+def test_new_tile_kinds_validated():
+    ot = validate_tile({"id": "out", "kind": "output_toggle", "label": "Ses Geçiş", "devices": ["Kulaklık", "Hoparlör"]})
+    assert ot["devices"] == ["Kulaklık", "Hoparlör"]
+    tm = validate_tile({"id": "pom", "kind": "timer", "label": "Pomodoro", "seconds": 1500})
+    assert tm["seconds"] == 1500
+    assert validate_tile({"id": "sw", "kind": "timer", "label": "Kronometre", "seconds": 0})["seconds"] == 0
+    wo = validate_tile({"id": "pin", "kind": "window_op", "label": "Sabitle", "op": "always_on_top"})
+    assert wo["op"] == "always_on_top"
+    with pytest.raises(ConfigError):
+        validate_tile({"id": "badt", "kind": "timer", "label": "X", "seconds": -5})
+    with pytest.raises(ConfigError):
+        validate_tile({"id": "badw", "kind": "window_op", "label": "X", "op": "destroy"})
+    with pytest.raises(ConfigError):
+        validate_tile({"id": "bado", "kind": "output_toggle", "label": "X", "devices": ["a", "b", "c"]})

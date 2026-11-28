@@ -127,8 +127,8 @@ class Hub:
 
 
 # ---------------------------------------------------------------- commands
-def run_tile(tile: dict) -> None:
-    """Synchronous tile actions (run in a worker thread)."""
+def run_tile(tile: dict) -> str | None:
+    """Synchronous tile actions (run in a worker thread); optional short status message."""
     kind = tile["kind"]
     if kind == "launch":
         actions.launch(tile["target"])
@@ -138,19 +138,26 @@ def run_tile(tile: dict) -> None:
         actions.toggle_mic()
     elif kind == "mute_toggle":
         actions.toggle_mute()
+    elif kind == "output_toggle":
+        return actions.toggle_output(tile.get("devices"))
+    elif kind == "window_op":
+        return windows.window_op(tile["op"])
     elif kind == "power":
         actions.power(tile["op"])
+    return None
 
 
-async def press(hub: Hub, tile: dict) -> None:
+async def press(hub: Hub, tile: dict) -> str | None:
+    note = None
     if tile["kind"] == "media":
         await hub.media.control(tile["op"])
     elif tile["kind"] == "macro":
         await run_macro(tile["steps"], hub.media.control)
     else:
-        await asyncio.to_thread(run_tile, tile)
-    if tile["kind"] in ("media", "mic_toggle", "mute_toggle"):
+        note = await asyncio.to_thread(run_tile, tile)
+    if tile["kind"] in ("media", "mic_toggle", "mute_toggle", "output_toggle"):
         await hub.push_now()
+    return note
 
 
 def _mouse(msg: dict) -> None:
@@ -166,13 +173,16 @@ def _mouse(msg: dict) -> None:
         actions.mouse_scroll(float(msg.get("dy", 0)), float(msg.get("dx", 0)))
 
 
-async def run_command(hub: Hub, ws: WebSocket, msg: dict) -> None:
+async def run_command(hub: Hub, ws: WebSocket, msg: dict) -> str | None:
     cmd = msg.get("cmd")
     if cmd == "press":
         tile = hub.cfg.find_tile(str(msg.get("id", "")))
         if tile is None:
             raise ValueError("unknown tile")
-        await press(hub, tile)
+        return await press(hub, tile)
+    elif cmd == "notify":
+        await asyncio.to_thread(actions.notify_beep)
+        return None
     elif cmd in ("mouse_move", "mouse_button", "mouse_scroll"):
         _mouse(msg)
     elif cmd == "type":
@@ -298,8 +308,11 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
     hub = Hub(cfg)
     own_origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
 
+    mac = system.mac_address()
+
     def info() -> dict:
-        return {"name": cfg.settings.get("pc_name") or socket.gethostname(), "port": port, "version": VERSION}
+        return {"name": cfg.settings.get("pc_name") or socket.gethostname(),
+                "port": port, "version": VERSION, "mac": mac}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -451,9 +464,12 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
             while True:
                 msg = json.loads(await ws.receive_text())
                 try:
-                    await run_command(hub, ws, msg)
+                    note = await run_command(hub, ws, msg)
                     if not str(msg.get("cmd", "")).startswith("mouse"):
-                        await hub.send(ws, {"type": "ack", "id": msg.get("id")})
+                        ack = {"type": "ack", "id": msg.get("id")}
+                        if note:
+                            ack["message"] = note
+                        await hub.send(ws, ack)
                 except Exception as exc:
                     log.warning("command failed: %s", msg.get("cmd"), exc_info=True)
                     await hub.send(ws, {"type": "error", "message": str(exc)})

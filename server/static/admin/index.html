@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-mode="dark">
+<html lang="tr" data-theme="nebula">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,13 +16,15 @@
     <button id="regen" title="Yeni kod üretir, bağlı telefonları çıkarır">Kodu yenile</button>
   </div>
   <div class="theme" aria-label="Tema">
+    <select id="preset" aria-label="Tema seçimi" style="width:auto">
+      <option value="nebula">Nebula (Saf OLED)</option>
+      <option value="studio">Studio (Mat Koyu)</option>
+      <option value="ceramic">Ceramic (Açık)</option>
+      <option value="nord">Nord (Buzul Koyu)</option>
+      <option value="mocha">Mocha (Sıcak Koyu)</option>
+    </select>
     <div id="swatches" class="theme"></div>
     <input type="color" id="accent" aria-label="Özel vurgu rengi">
-    <select id="mode" aria-label="Açık/koyu">
-      <option value="dark">Koyu (Nebula OLED)</option>
-      <option value="auto">Otomatik (gündüz açık)</option>
-      <option value="light">Açık (Gümüş kasa)</option>
-    </select>
   </div>
   <span class="spacer"></span>
   <span class="conn-pill" id="conn">…</span>

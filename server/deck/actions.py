@@ -216,6 +216,27 @@ def _set_output(device_id: str) -> None:
     _set_default(device_id, capture=False)
 
 
+def _toggle_output(preferred: list[str] | None = None) -> str:
+    """Switch between two configured outputs (id or name substring), or cycle all active outputs."""
+    outputs = _devices(capture=False)
+    if len(outputs) < 2:
+        raise ValueError("geçiş için en az 2 ses çıkışı gerekli")
+    candidates = outputs
+    if preferred:
+        matched = []
+        for pref in preferred:
+            pl = pref.lower()
+            found = next((d for d in outputs if d["id"].lower() == pl or pl in d["name"].lower()), None)
+            if found and found not in matched:
+                matched.append(found)
+        if len(matched) >= 2:
+            candidates = matched
+    cur_idx = next((i for i, d in enumerate(candidates) if d["default"]), -1)
+    nxt = candidates[(cur_idx + 1) % len(candidates)]
+    _set_default(nxt["id"], capture=False)
+    return nxt["name"]
+
+
 def _mic_level() -> float:
     """Current microphone peak 0..1 (for a live level meter)."""
     from comtypes import CLSCTX_ALL
@@ -299,6 +320,18 @@ def set_app_volume(name: str, value: int) -> None:
 
 def set_output(device_id: str) -> None:
     _audio.submit(_set_output, device_id).result(timeout=5)
+
+
+def toggle_output(preferred: list[str] | None = None) -> str:
+    return _audio.submit(_toggle_output, preferred).result(timeout=5)
+
+
+def notify_beep() -> None:
+    try:
+        import winsound
+        winsound.MessageBeep(winsound.MB_ICONASTERISK)
+    except Exception:
+        pass
 
 
 def _set_mic_volume(value: int) -> None:

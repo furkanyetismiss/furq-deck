@@ -17,9 +17,10 @@ Eski veya yedek Android telefonunu Windows bilgisayarın için **Obsidian OLED +
 
 ## Özellikler
 
-- **Obsidian OLED & Nebula Tasarımı:** Donanım Stream Deck hissi veren saf siyah OLED tuşlar, 151 gömülü Nebula ikonu, sistem/uygulama tuşları için otomatik renk kodlu Nebula çerçeveleri, Koyu (OLED) ve Açık (Gümüş kasa) mod desteği.
-- **Tamamen PC'den Yönetim:** Sistem tepsisinde çalışan masaüstü düzenleyici (`Furq Deck.exe`) üzerinden sayfa ekleme/sıralama, sürükle-bırak tuş düzenleme, arama + kategorili Nebula ikon seçici ve anlık telefona senkronizasyon.
-- **Zengin Tuş Türleri:** Uygulama & Steam/Epic/Xbox oyun başlatıcıları, klavye kısayolları, çok adımlı makrolar, medya kontrolleri (SMTC kaynak seçimi dahil), ses/mikrofon/DDC parlaklık kaydırıcıları, canlı CPU/GPU/RAM/saat tuşları, klasörler, pencere değiştirici ve basılı tutmalı güç tuşları.
+- **5 Tam Uygulama Teması:** Masaüstü düzenleyiciden seçilen tema (`Nebula Saf OLED`, `Studio Mat Koyu`, `Ceramic Açık`, `Nord`, `Mocha`) sol raydan medya ekranına kadar tüm arayüzü tek parça hâlinde dönüştürür. 151 gömülü Nebula donanım ikonu dâhildir.
+- **Tamamen PC'den Yönetim:** Sistem tepsisinde çalışan masaüstü düzenleyici (`Furq Deck.exe`) üzerinden sayfa ekleme/sıralama, sürükle-bırak tuş düzenleme, arama + kategorili ikon seçici ve anlık telefona senkronizasyon.
+- **Zengin Tuş Türleri:** Uygulama & Steam/Epic/Xbox oyun başlatıcıları, klavye kısayolları, çok adımlı makrolar, medya kontrolleri (SMTC kaynak seçimi dâhil), **tek tuşla Kulaklık ↔ Hoparlör geçişi**, **canlı Pomodoro / geri sayım / kronometre**, **pencereyi üste sabitleme & diğer monitöre taşıma / yaslama**, ses/mikrofon/DDC parlaklık kaydırıcıları, canlı CPU/GPU/RAM/saat tuşları, klasörler ve basılı tutmalı güç tuşları.
+- **Wake-on-LAN (PC'yi Telefondan Açma):** Bilgisayarın MAC adresi ilk bağlantıda otomatik kaydedilir; PC kapalıyken telefondaki bağlantı ekranından tek tuşla uyandırılabilir.
 - **Ek Araçlar:** Uygulama bazlı ses mikseri, çıkış/giriş cihazı seçimi, canlı mikrofon seviye ölçer, tam ekran touchpad + klavye, boşta `DSEG7` dijital saat ekranı ve öndeki uygulamaya göre otomatik sayfa geçişi.
 - **Kolay Eşleştirme:** UDP `8766` ile aynı Wi-Fi ağındaki PC'yi otomatik keşif ve 6 haneli eşleştirme kodu (yalnızca tanımlı tuşlar tetiklenebilir, admin paneli sadece `127.0.0.1` yerel erişime açıktır).
 

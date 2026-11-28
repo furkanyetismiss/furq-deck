@@ -10,8 +10,10 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 const _kHost = 'host';
 const _kCode = 'code';
+const _kMac = 'mac';
 const _defaultPort = 8765;
 const _discoveryPort = 8766;
+const _wolPort = 9;
 const _bg = Color(0xFF05070A);
 const _card = Color(0xFF0D1118);
 const _muted = Color(0xFF8495A8);
@@ -60,11 +62,63 @@ String? normalizeHost(String input) {
 
 bool isValidCode(String code) => RegExp(r'^\d{6}$').hasMatch(code.trim());
 
+/// Parses "AA:BB:CC:DD:EE:FF" or "AA-BB-CC-DD-EE-FF" into 6 bytes; null if invalid.
+List<int>? parseMac(String? raw) {
+  if (raw == null) return null;
+  final parts = raw.trim().split(RegExp(r'[:-]'));
+  if (parts.length != 6) return null;
+  final out = <int>[];
+  for (final p in parts) {
+    if (p.length != 2) return null;
+    final v = int.tryParse(p, radix: 16);
+    if (v == null) return null;
+    out.add(v);
+  }
+  return out;
+}
+
+/// Builds a standard 102-byte Wake-on-LAN magic packet (6x 0xFF + 16x MAC).
+Uint8List buildWolPacket(List<int> mac) {
+  final packet = Uint8List(6 + 16 * 6);
+  for (var i = 0; i < 6; i++) {
+    packet[i] = 0xFF;
+  }
+  for (var i = 0; i < 16; i++) {
+    for (var j = 0; j < 6; j++) {
+      packet[6 + i * 6 + j] = mac[j];
+    }
+  }
+  return packet;
+}
+
+/// Broadcasts a Wake-on-LAN magic packet on UDP port 9 to wake the PC.
+Future<bool> sendWakeOnLan(String mac) async {
+  final bytes = parseMac(mac);
+  if (bytes == null) return false;
+  final packet = buildWolPacket(bytes);
+  RawDatagramSocket? socket;
+  try {
+    socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    socket.broadcastEnabled = true;
+    final bcast = InternetAddress('255.255.255.255');
+    for (var i = 0; i < 3; i++) {
+      socket.send(packet, bcast, _wolPort);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    return true;
+  } on SocketException {
+    return false;
+  } finally {
+    socket?.close();
+  }
+}
+
 /// A PC that answered the LAN discovery probe.
 class FoundPc {
-  const FoundPc(this.name, this.host);
+  const FoundPc(this.name, this.host, {this.mac});
   final String name;
   final String host;
+  final String? mac;
 }
 
 /// Parses one discovery reply; null for anything that isn't a Furq! deck PC.
@@ -76,7 +130,9 @@ FoundPc? parseDiscoveryReply(String payload, String address) {
     if (port is! int || port < 1 || port > 65535) return null;
     final rawName = data['name'];
     final name = rawName is String && rawName.isNotEmpty ? rawName : address;
-    return FoundPc(name, '$address:$port');
+    final rawMac = data['mac'];
+    final mac = rawMac is String && parseMac(rawMac) != null ? rawMac.trim().toUpperCase() : null;
+    return FoundPc(name, '$address:$port', mac: mac);
   } on FormatException {
     return null;
   }
@@ -153,22 +209,34 @@ class Root extends StatefulWidget {
 class _RootState extends State<Root> {
   String? _host;
   String? _code;
+  String? _mac;
 
   @override
   void initState() {
     super.initState();
     _host = widget.prefs.getString(_kHost);
     _code = widget.prefs.getString(_kCode);
+    _mac = widget.prefs.getString(_kMac);
   }
 
-  Future<void> _save(String host, String code) async {
+  Future<void> _save(String host, String code, {String? mac}) async {
     await widget.prefs.setString(_kHost, host);
     await widget.prefs.setString(_kCode, code);
+    if (mac != null && parseMac(mac) != null) {
+      await widget.prefs.setString(_kMac, mac);
+    }
     if (!mounted) return;
     setState(() {
       _host = host;
       _code = code;
+      if (mac != null && parseMac(mac) != null) _mac = mac;
     });
+  }
+
+  Future<void> _saveMac(String mac) async {
+    if (parseMac(mac) == null || mac == _mac) return;
+    await widget.prefs.setString(_kMac, mac);
+    if (mounted) setState(() => _mac = mac);
   }
 
   void _openSettings() => setState(() => _code = null);
@@ -180,7 +248,13 @@ class _RootState extends State<Root> {
     if (host == null || code == null) {
       return SetupScreen(initialHost: _host, onSave: _save);
     }
-    return DeckScreen(host: host, code: code, onSettings: _openSettings);
+    return DeckScreen(
+      host: host,
+      code: code,
+      mac: _mac,
+      onMac: _saveMac,
+      onSettings: _openSettings,
+    );
   }
 }
 
@@ -188,7 +262,7 @@ class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key, this.initialHost, required this.onSave});
 
   final String? initialHost;
-  final Future<void> Function(String host, String code) onSave;
+  final Future<void> Function(String host, String code, {String? mac}) onSave;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -236,7 +310,8 @@ class _SetupScreenState extends State<SetupScreen> {
       setState(() => _error = 'Kod 6 haneli olmalı');
       return;
     }
-    await widget.onSave(host, _code.text.trim());
+    final matched = _found.where((pc) => pc.host == host).firstOrNull;
+    await widget.onSave(host, _code.text.trim(), mac: matched?.mac);
   }
 
   Widget _pcList() {
@@ -386,11 +461,15 @@ class DeckScreen extends StatefulWidget {
     super.key,
     required this.host,
     required this.code,
+    this.mac,
+    required this.onMac,
     required this.onSettings,
   });
 
   final String host;
   final String code;
+  final String? mac;
+  final Future<void> Function(String mac) onMac;
   final VoidCallback onSettings;
 
   @override
@@ -413,6 +492,7 @@ class _DeckScreenState extends State<DeckScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_fetchMac());
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted) // the deck UI is JS
       ..setBackgroundColor(_bg)
@@ -424,12 +504,31 @@ class _DeckScreenState extends State<DeckScreen> {
             final allowed = uri != null && uri.host == _url.host && uri.port == _url.port;
             return allowed ? NavigationDecision.navigate : NavigationDecision.prevent;
           },
+          onPageFinished: (_) => unawaited(_fetchMac()),
           onWebResourceError: (error) {
             if (error.isForMainFrame ?? true) _showOffline();
           },
         ),
       )
       ..loadRequest(_url);
+  }
+
+  Future<void> _fetchMac() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final req = await client.getUrl(_url.replace(path: '/api/info', queryParameters: {}));
+      final res = await req.close();
+      if (res.statusCode != 200) return;
+      final body = await utf8.decodeStream(res);
+      final data = jsonDecode(body);
+      if (data is Map && data['mac'] is String && (data['mac'] as String).isNotEmpty) {
+        await widget.onMac((data['mac'] as String).trim().toUpperCase());
+      }
+    } catch (_) {
+      // ignore offline / non-JSON replies
+    } finally {
+      client.close(force: true);
+    }
   }
 
   void _showOffline() {
@@ -461,7 +560,12 @@ class _DeckScreenState extends State<DeckScreen> {
           children: [
             WebViewWidget(controller: _web),
             if (_failed)
-              _OfflinePanel(host: widget.host, onRetry: _reload, onSettings: widget.onSettings),
+              _OfflinePanel(
+                host: widget.host,
+                mac: widget.mac,
+                onRetry: _reload,
+                onSettings: widget.onSettings,
+              ),
             // Hidden settings: long-press the top-left corner (the F! logo).
             Positioned(
               left: 0,
@@ -480,15 +584,48 @@ class _DeckScreenState extends State<DeckScreen> {
   }
 }
 
-class _OfflinePanel extends StatelessWidget {
-  const _OfflinePanel({required this.host, required this.onRetry, required this.onSettings});
+class _OfflinePanel extends StatefulWidget {
+  const _OfflinePanel({
+    required this.host,
+    this.mac,
+    required this.onRetry,
+    required this.onSettings,
+  });
 
   final String host;
+  final String? mac;
   final VoidCallback onRetry;
   final VoidCallback onSettings;
 
   @override
+  State<_OfflinePanel> createState() => _OfflinePanelState();
+}
+
+class _OfflinePanelState extends State<_OfflinePanel> {
+  String? _wolNote;
+  bool _sending = false;
+
+  Future<void> _wake() async {
+    final mac = widget.mac;
+    if (mac == null || _sending) return;
+    setState(() {
+      _sending = true;
+      _wolNote = 'Uyandırma paketi gönderiliyor…';
+    });
+    final ok = await sendWakeOnLan(mac);
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      _wolNote = ok
+          ? 'PC\'ye uyandırma paketi gönderildi ($mac). Açılınca otomatik bağlanacak.'
+          : 'Uyandırma paketi gönderilemedi (Wi-Fi bağlantısını kontrol et).';
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final mac = widget.mac;
+    final note = _wolNote;
     return Container(
       color: _bg,
       alignment: Alignment.center,
@@ -496,24 +633,32 @@ class _OfflinePanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.wifi_off, size: 56, color: _muted),
-          const SizedBox(height: 16),
-          Text("PC'ye ulaşılamıyor ($host)",
+          const Icon(Icons.wifi_off, size: 52, color: _muted),
+          const SizedBox(height: 14),
+          Text("PC'ye ulaşılamıyor (${widget.host})",
               textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
           const SizedBox(height: 8),
-          const Text(
-            'PC açık ve Furq! deck çalışıyor mu? Telefon aynı Wi-Fi ağında mı? '
-            '5 sn içinde tekrar denenecek.',
+          Text(
+            note ??
+                'PC açık ve Furq! deck çalışıyor mu? Telefon aynı Wi-Fi ağında mı? '
+                '5 sn içinde tekrar denenecek.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: _muted),
+            style: TextStyle(color: note != null ? _accent : _muted),
           ),
           const SizedBox(height: 20),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
             children: [
-              FilledButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-              const SizedBox(width: 12),
-              OutlinedButton(onPressed: onSettings, child: const Text('Ayarlar')),
+              if (mac != null)
+                FilledButton.icon(
+                  onPressed: _sending ? null : _wake,
+                  icon: const Icon(Icons.power_settings_new),
+                  label: const Text("PC'yi Aç (WoL)"),
+                ),
+              FilledButton.tonal(onPressed: widget.onRetry, child: const Text('Tekrar dene')),
+              OutlinedButton(onPressed: widget.onSettings, child: const Text('Ayarlar')),
             ],
           ),
         ],

@@ -6,6 +6,7 @@
   const TOKEN_KEY = "pcdeck.token", PAGE_KEY = "pcdeck.page";
   const HOLD_MS = 1200, SWIPE_PX = 70, DAY_START = 7, DAY_END = 19;
   const IMG_RE = /\.(png|jpe?g|webp|gif|svg)$/i;
+  const PLAY = '<path d="M7 5v14l12-7z"/>', PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -15,7 +16,7 @@
   if (params.get("token")) store.set(TOKEN_KEY, params.get("token"));
 
   const S = { ws: null, retry: 0, ui: null, pages: [], theme: {}, settings: {}, page: 0, view: "grid",
-    audio: null, media: null, perf: null, dragging: false, dragTimer: null, lastSent: 0 };
+    audio: null, media: null, perf: null, dragging: false, dragTimer: null, lastSent: 0, timers: {} };
 
   const haptic = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch { /* no vibrator */ } };
   function toast(msg, err = false) {
@@ -46,9 +47,10 @@
       return { shutdown: "#ef233c", restart: "#faaf3a", sleep: "#879dff", lock: "#40e0d0" }[t.op] || "#ef233c";
     }
     if (t.kind === "mic_toggle") return "#faaf3a";
-    if (t.kind === "mute_toggle") return "#16a8e8";
+    if (t.kind === "mute_toggle" || t.kind === "output_toggle") return "#16a8e8";
     if (t.kind === "media") return "#0088e8";
-    if (t.kind === "windows") return "#38bdf8";
+    if (t.kind === "windows" || t.kind === "window_op") return "#38bdf8";
+    if (t.kind === "timer") return "#faaf3a";
     if (t.kind === "macro") return "#c084fc";
     if (t.kind === "folder") return "#879dff";
     if (t.kind === "live") {
@@ -106,7 +108,7 @@
       case "monitors": S.monitors = msg.monitors; renderMonitors(msg.monitors); renderSliders(); break;
       case "windows": renderWindows(msg.windows); break;
       case "goto": autoGoto(msg.page); break;
-      case "ack": finishRun(msg.id); break;
+      case "ack": finishRun(msg.id); if (msg.message) toast(msg.message); break;
       case "error": toast(msg.message, true); document.querySelectorAll(".tile.running").forEach((t) => t.classList.remove("running")); break;
       default: break;
     }
@@ -124,9 +126,9 @@
     root.style.setProperty("--accent", accent);
     root.style.setProperty("--on-accent", luminance(accent) > 0.38 ? "#071616" : "#ffffff");
     root.style.setProperty("--cols", String(S.settings.columns || 4));
-    const h = new Date().getHours();
-    const mode = S.theme.mode === "auto" || !S.theme.mode ? (h >= DAY_START && h < DAY_END ? "light" : "dark") : S.theme.mode;
-    root.dataset.mode = mode;
+    let preset = S.theme.preset || "nebula";
+    if (!S.theme.preset && S.theme.mode === "light") preset = "ceramic";
+    root.dataset.theme = preset;
   }
   setInterval(applyTheme, 60_000);
 
@@ -247,13 +249,11 @@
     const grid = $("grid");
     if (grid.hidden) return;
     const tiles = [...grid.children].filter((c) => c.classList.contains("tile"));
-    const recent = grid.querySelector(".recent");
-    grid.classList.toggle("has-recent", !!recent);
     grid.scrollTop = 0;
     if (!tiles.length) { grid.classList.remove("fitted"); return; }
     const units = tiles.reduce((n, t) => n + (t.classList.contains("wide") ? 2 : 1), 0);
     const width = Math.max(0, grid.clientWidth - PAD);
-    const height = Math.max(0, grid.clientHeight - PAD - (recent ? recent.offsetHeight + GAP : 0));
+    const height = Math.max(0, grid.clientHeight - PAD);
     const base = Math.min(MAX_COLS, S.settings.columns || 4);
     for (let cols = base; cols <= MAX_COLS; cols++) {
       const rows = Math.ceil(units / cols);
@@ -263,7 +263,7 @@
       if (capSz >= MIN_CAP || cols === MAX_COLS) {
         const finalCap = Math.max(MIN_CAP, capSz);
         const tileH = finalCap + LABEL_H;
-        const ringW = Math.max(3, Math.round(finalCap * 0.052)); // matches real Nebula 15/288 ratio
+        const ringW = Math.max(3, Math.round(finalCap * 0.052));
         grid.style.setProperty("--cols", String(cols));
         grid.style.setProperty("--tile-h", `${tileH}px`);
         grid.style.setProperty("--cap-sz", `${finalCap}px`);
@@ -279,32 +279,10 @@
 
   const allTiles = () => S.pages.flatMap((p) => p.tiles.flatMap((t) => (t.kind === "folder" ? [t, ...t.tiles] : [t])));
   const findTile = (id) => allTiles().find((t) => t.id === id);
-  const PASSIVE = new Set(["slider", "live", "folder"]);
-
-  // ---- recent strip
-  const RECENT_KEY = "furqdeck.recent";
-  const recent = (() => { try { return JSON.parse(store.get(RECENT_KEY) || "{}"); } catch { return {}; } })();
-  function countPress(id) { recent[id] = (recent[id] || 0) + 1; store.set(RECENT_KEY, JSON.stringify(recent)); }
-  function renderRecent(grid) {
-    const top = Object.entries(recent).sort((a, b) => b[1] - a[1]).map(([id]) => findTile(id))
-      .filter((t) => t && !PASSIVE.has(t.kind) && t.kind !== "power").slice(0, 5);
-    if (top.length < 2) return;
-    const strip = el("div", { className: "recent" });
-    for (const t of top) {
-      const chip = el("button", { className: "recent-chip" });
-      const icon = t.icon || "";
-      if (icon.startsWith("ph_")) chip.append(maskEl(icon));
-      else if (IMG_RE.test(icon)) chip.append(el("img", { src: iconUrl(icon), alt: "" }));
-      chip.append(el("span", { textContent: t.label }));
-      chip.addEventListener("click", () => { haptic(); runTile(t, chip); });
-      strip.append(chip);
-    }
-    grid.append(strip);
-  }
 
   function flash(b) {
     b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
-    setTimeout(() => b.classList.remove("flash"), 380);
+    setTimeout(() => b.classList.remove("flash"), 320);
   }
 
   function runTile(t, b) {
@@ -312,13 +290,95 @@
     if (t.kind === "folder") { S.folder = t.id; renderTiles(); return; }
     if (t.kind === "macro") b.classList.add("running");
     flash(b);
-    countPress(t.id);
     send({ cmd: "press", id: t.id });
   }
+
+  // ---- live Pomodoro / countdown / stopwatch tiles (tap = start/pause, hold = reset)
+  function timerState(t) {
+    const initial = t.seconds ?? 1500;
+    let st = S.timers[t.id];
+    if (!st || st.initial !== initial) {
+      st = S.timers[t.id] = { initial, running: false, elapsed: 0, startedAt: 0, done: false };
+    }
+    return st;
+  }
+  function timerCurrent(st) {
+    const extra = st.running ? (Date.now() - st.startedAt) / 1000 : 0;
+    const totalElapsed = st.elapsed + extra;
+    if (st.initial === 0) return { sec: totalElapsed, frac: 0, finished: false };
+    const rem = Math.max(0, st.initial - totalElapsed);
+    return { sec: rem, frac: st.initial > 0 ? rem / st.initial : 0, finished: rem <= 0 };
+  }
+  function fmtTimer(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}`;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+  function makeTimer(t) {
+    const b = el("button", { className: "tile live-tile timer-tile" });
+    b.dataset.id = t.id;
+    b.style.setProperty("--ring", tileRing(t));
+    const cap = el("div", { className: "keycap framed" });
+    const head = el("div", { className: "lt-head" }, maskEl(t.icon && t.icon.startsWith("ph_") ? t.icon : "ph_clock.svg"),
+      el("span", { className: "tm-state", textContent: t.seconds ? "HAZIR" : "KRONO" }));
+    const val = el("div", { className: "lt-val", textContent: fmtTimer(t.seconds ?? 1500) });
+    const gauge = el("div", { className: "lt-gauge" }, el("i"));
+    cap.append(head, val, gauge);
+    b.append(cap, el("span", { className: "label", textContent: t.label }));
+
+    let hold = null, didHold = false;
+    b.addEventListener("pointerdown", () => {
+      didHold = false;
+      hold = setTimeout(() => {
+        didHold = true; hold = null;
+        const st = timerState(t);
+        st.running = false; st.elapsed = 0; st.done = false;
+        haptic(25); toast(`${t.label} sıfırlandı`); renderTimers();
+      }, 650);
+    });
+    const clearHold = () => { if (hold) { clearTimeout(hold); hold = null; } };
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, clearHold));
+    b.addEventListener("click", () => {
+      if (didHold) return;
+      const st = timerState(t);
+      haptic(10);
+      if (st.done) { st.done = false; st.elapsed = 0; st.running = true; st.startedAt = Date.now(); }
+      else if (st.running) { st.elapsed += (Date.now() - st.startedAt) / 1000; st.running = false; }
+      else { st.running = true; st.startedAt = Date.now(); }
+      flash(b); renderTimers();
+    });
+    return b;
+  }
+  function renderTimers() {
+    for (const t of allTiles()) {
+      if (t.kind !== "timer") continue;
+      const st = timerState(t);
+      const cur = timerCurrent(st);
+      if (st.running && cur.finished && st.initial > 0) {
+        st.running = false; st.elapsed = st.initial; st.done = true;
+        try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 300]); } catch { /* */ }
+        toast(`⏰ ${t.label} bitti!`);
+        send({ cmd: "notify" });
+      }
+    }
+    document.querySelectorAll(".timer-tile").forEach((b) => {
+      const t = findTile(b.dataset.id); if (!t) return;
+      const st = timerState(t), cur = timerCurrent(st);
+      b.classList.toggle("tm-running", st.running);
+      b.classList.toggle("tm-done", st.done);
+      b.querySelector(".lt-val").textContent = fmtTimer(cur.sec);
+      b.querySelector(".tm-state").textContent = st.done ? "BİTTİ" : st.running ? "AKTİF" : (st.elapsed > 0 ? "DURDU" : (st.initial ? "HAZIR" : "KRONO"));
+      const bar = b.querySelector(".lt-gauge > i");
+      if (bar) bar.style.transform = `scaleX(${st.initial ? cur.frac : (st.running ? 1 : 0)})`;
+    });
+  }
+  setInterval(renderTimers, 500);
 
   function makeTile(t) {
     if (t.kind === "slider") return makeSlider(t);
     if (t.kind === "live") return makeLive(t);
+    if (t.kind === "timer") return makeTimer(t);
     const b = el("button", { className: "tile" });
     b.dataset.id = t.id;
     b.style.setProperty("--ring", tileRing(t));
@@ -445,8 +505,6 @@
       const back = el("button", { className: "tile back-tile" }, cap, el("span", { className: "label", textContent: "Geri" }));
       back.addEventListener("click", () => { haptic(); S.folder = null; renderTiles(); });
       grid.append(back);
-    } else {
-      renderRecent(grid);
     }
     if (!tiles.length) {
       grid.append(el("p", { className: "empty", textContent: "Bu sayfada tuş yok. PC'deki Furq! deck'ten ekleyebilirsin." }));
@@ -454,7 +512,7 @@
     }
     for (const t of tiles) grid.append(makeTile(t));
     $("pageTitle").textContent = folder ? `${S.pages[S.page]?.name || ""} › ${folder.label}` : (S.pages[S.page]?.name || "Furq! deck");
-    renderToggles(); renderSliders(); renderLive();
+    renderToggles(); renderSliders(); renderLive(); renderTimers();
     fitGrid();
     if (tiles.some((t) => t.kind === "slider" && t.target.startsWith("brightness:")) && !S.monitors) send({ cmd: "monitors" });
   }
@@ -463,9 +521,20 @@
 
   function renderToggles() {
     if (!S.audio) return;
+    const activeOut = (S.audio.outputs || []).find((o) => o.default);
     document.querySelectorAll(".tile").forEach((b) => {
       const t = b.dataset.id ? findTile(b.dataset.id) : null;
-      if (!t || (t.kind !== "mic_toggle" && t.kind !== "mute_toggle")) return;
+      if (!t) return;
+      if (t.kind === "output_toggle" && activeOut) {
+        const isHead = /kulak|head|fuxi|h3|buds|airpods|ear/i.test(activeOut.name);
+        b.style.setProperty("--ring", isHead ? "#879dff" : "#16a8e8");
+        const m = b.querySelector(".art .mask");
+        if (m) setMask(m, isHead ? "ph_headphones.svg" : "ph_speaker-high.svg");
+        const lbl = b.querySelector(".label");
+        if (lbl) lbl.textContent = activeOut.name.replace(/\s*\([^)]*\)\s*/g, " ").trim().slice(0, 18) || t.label;
+        return;
+      }
+      if (t.kind !== "mic_toggle" && t.kind !== "mute_toggle") return;
       const off = !!(t.kind === "mic_toggle" ? S.audio.mic_muted : S.audio.muted);
       b.classList.toggle("off", off);
       const img = b.querySelector(".keycap.nebula > img");
@@ -577,31 +646,28 @@
   // ------------------------------------------------------------ media
   function fmtSec(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
-    const m = Math.floor(s / 60), r = s % 60;
-    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   function renderMedia() {
     const m = S.media;
-    const chip = $("npChip"), view = $("media");
+    const chip = $("npChip");
     if (!m || !m.title) {
-      chip.hidden = true; view.classList.remove("playing");
+      chip.hidden = true;
       $("npTitle").textContent = "Bir şey çalmıyor"; $("npArtist").textContent = ""; $("npSrc").textContent = "";
-      $("npThumb").removeAttribute("src"); $("npBg").style.backgroundImage = ""; $("npBar").style.transform = "scaleX(0)";
-      $("npPos").textContent = "00:00"; $("npDur").textContent = "00:00";
+      $("npThumb").removeAttribute("src"); $("npBar").style.transform = "scaleX(0)";
+      $("npPos").textContent = "0:00"; $("npDur").textContent = "0:00";
+      $("npPlayIcon").innerHTML = PLAY;
       if (S.view === "media") renderSources();
       return;
     }
-    chip.hidden = false; chip.classList.toggle("playing", !!m.playing);
-    view.classList.toggle("playing", !!m.playing);
+    chip.hidden = false;
     $("chipText").textContent = m.artist ? `${m.title} — ${m.artist}` : m.title;
     if (m.thumb && $("chipArt").getAttribute("src") !== m.thumb) $("chipArt").src = m.thumb;
     $("npTitle").textContent = m.title; $("npArtist").textContent = m.artist;
     $("npSrc").textContent = (m.pinned ? "📌 " : "") + m.app;
-    if (m.thumb && $("npThumb").getAttribute("src") !== m.thumb) {
-      $("npThumb").src = m.thumb; $("npBg").style.backgroundImage = `url("${m.thumb}")`;
-    } else if (!m.thumb) {
-      $("npThumb").removeAttribute("src"); $("npBg").style.backgroundImage = "";
-    }
+    if (m.thumb && $("npThumb").getAttribute("src") !== m.thumb) $("npThumb").src = m.thumb;
+    else if (!m.thumb) $("npThumb").removeAttribute("src");
+    $("npPlayIcon").innerHTML = m.playing ? PAUSE : PLAY;
     tickProgress();
     if (S.view === "media") renderSources();
   }
@@ -610,7 +676,7 @@
     const m = S.media;
     if (!m || !m.duration) {
       $("npBar").style.transform = "scaleX(0)";
-      $("npPos").textContent = "00:00"; $("npDur").textContent = "00:00";
+      $("npPos").textContent = "0:00"; $("npDur").textContent = "0:00";
       return;
     }
     let pos = m.position;

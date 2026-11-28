@@ -8,6 +8,13 @@
   const MEDIA = { play_pause: "Oynat / Durdur", next: "Sonraki", prev: "Önceki" };
   const POWER = { lock: "Kilitle", sleep: "Uyku", restart: "Yeniden başlat", shutdown: "Kapat" };
   const LIVE = { clock: "Saat", date: "Tarih", cpu: "CPU %", gpu: "GPU %", ram: "RAM %", media: "Çalan şarkı" };
+  const WIN_OPS = {
+    always_on_top: "Her zaman üstte (Sabitle)",
+    move_monitor: "Diğer monitöre taşı",
+    snap_left: "Sola yasla",
+    snap_right: "Sağa yasla",
+    maximize: "Tam ekran / Büyüt",
+  };
   const STEP_TYPES = { launch: "Program aç", hotkey: "Kısayol", media: "Medya", delay: "Bekle", type: "Yazı yaz" };
   const KINDS = [
     ["app", "Uygulama", "ph_squares-four.svg", "Bilgisayardaki bir uygulama"],
@@ -18,6 +25,9 @@
     ["macro", "Makro", "ph_lightning.svg", "Birden çok adım"],
     ["slider", "Kaydırıcı", "ph_sliders-horizontal.svg", "Ses, mikrofon, parlaklık"],
     ["live", "Canlı tuş", "ph_gauge.svg", "Saat, CPU, şarkı"],
+    ["timer", "Sayaç / Pomodoro", "ph_clock.svg", "Canlı geri sayım / kronometre"],
+    ["output_toggle", "Kulaklık / Hoparlör", "ph_headphones.svg", "Tek tuş ses çıkışı geçişi"],
+    ["window_op", "Pencere işlemi", "ph_desktop.svg", "Üste sabitle, monitör taşı"],
     ["folder", "Klasör", "ph_stack.svg", "İçinde başka tuşlar"],
     ["mic_toggle", "Mikrofon", "ph_microphone.svg", "Aç / kapat"],
     ["mute_toggle", "Ses", "ph_speaker-high.svg", "Sessize al / aç"],
@@ -35,7 +45,7 @@
     [/discord/i, "#879dff"], [/spotify/i, "#56ba62"], [/whatsapp/i, "#25d366"], [/youtube/i, "#db0505"],
   ];
 
-  let L = { pages: [], theme: { accent: "#40e0d0", mode: "dark" }, settings: { pc_name: "", idle_minutes: 5, columns: 4 } };
+  let L = { pages: [], theme: { accent: "#40e0d0", mode: "dark", preset: "nebula" }, settings: { pc_name: "", idle_minutes: 5, columns: 4 } };
   let meta = { token: "", lan: [], port: 8765 };
   let sel = { page: 0, folder: null, tile: null };
   let dirty = false;
@@ -67,9 +77,10 @@
     if (t.color) return t.color;
     if (t.kind === "power") return { shutdown: "#ef233c", restart: "#faaf3a", sleep: "#879dff", lock: "#40e0d0" }[t.op] || "#ef233c";
     if (t.kind === "mic_toggle") return "#faaf3a";
-    if (t.kind === "mute_toggle") return "#16a8e8";
+    if (t.kind === "mute_toggle" || t.kind === "output_toggle") return "#16a8e8";
     if (t.kind === "media") return "#0088e8";
-    if (t.kind === "windows") return "#38bdf8";
+    if (t.kind === "windows" || t.kind === "window_op") return "#38bdf8";
+    if (t.kind === "timer") return "#faaf3a";
     if (t.kind === "macro") return "#c084fc";
     if (t.kind === "folder") return "#879dff";
     if (t.kind === "live") return { cpu: "#38bdf8", gpu: "#c084fc", ram: "#faaf3a", media: "#56ba62" }[t.source] || L.theme.accent;
@@ -129,15 +140,22 @@
   }
 
   // ------------------------------------------------------------ header: pairing + theme
-  function applyEditorMode() {
-    const mode = L.theme.mode === "light" ? "light" : "dark";
-    document.documentElement.dataset.mode = mode;
+  function luminance(hex) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function applyEditorTheme() {
+    const preset = L.theme.preset || "nebula";
+    document.documentElement.dataset.theme = preset;
+    const accent = L.theme.accent || "#40e0d0";
+    document.documentElement.style.setProperty("--accent", accent);
+    document.documentElement.style.setProperty("--on-accent", luminance(accent) > 0.38 ? "#071616" : "#ffffff");
   }
   function renderHeader() {
     $("code").textContent = meta.token;
     $("urls").textContent = meta.lan.length ? meta.lan.map((ip) => `${ip}:${meta.port}`).join("  ·  ") : "ağ bulunamadı";
-    document.documentElement.style.setProperty("--accent", L.theme.accent);
-    applyEditorMode();
+    applyEditorTheme();
     const box = $("swatches"); box.textContent = "";
     for (const c of SWATCHES) {
       const b = el("button", { className: "swatch" + (c.toLowerCase() === (L.theme.accent || "").toLowerCase() ? " on" : ""), title: c, ariaLabel: `Vurgu rengi ${c}` });
@@ -145,10 +163,15 @@
       b.addEventListener("click", () => { L = { ...L, theme: { ...L.theme, accent: c } }; markDirty(); renderHeader(); renderGrid(); });
       box.append(b);
     }
-    $("accent").value = L.theme.accent; $("mode").value = L.theme.mode;
+    $("accent").value = L.theme.accent || "#40e0d0";
+    $("preset").value = L.theme.preset || "nebula";
   }
   $("accent").addEventListener("input", (e) => { L = { ...L, theme: { ...L.theme, accent: e.target.value } }; markDirty(); renderHeader(); renderGrid(); });
-  $("mode").addEventListener("change", (e) => { L = { ...L, theme: { ...L.theme, mode: e.target.value } }; markDirty(); applyEditorMode(); });
+  $("preset").addEventListener("change", (e) => {
+    const preset = e.target.value;
+    L = { ...L, theme: { ...L.theme, preset, mode: preset === "ceramic" ? "light" : "dark" } };
+    markDirty(); applyEditorTheme(); renderGrid();
+  });
   $("regen").addEventListener("click", async () => {
     if (!window.confirm("Yeni eşleştirme kodu üretilsin mi? Bağlı telefonlar yeni kodu girmek zorunda kalır.")) return;
     try { meta = { ...meta, token: (await api("POST", "/api/admin/token")).token }; renderHeader(); status("Yeni kod hazır", "ok"); }
@@ -297,6 +320,9 @@
       case "macro": return addTile(make("Makro", { kind: "macro", icon: "ph_lightning.svg", steps: [{ type: "delay", ms: 500 }] }));
       case "slider": return addTile(make("Ses", { kind: "slider", icon: "ph_speaker-high.svg", target: "master" }));
       case "live": return addTile(make("CPU", { kind: "live", icon: "ph_cpu.svg", source: "cpu" }));
+      case "timer": return addTile(make("Pomodoro", { kind: "timer", icon: "ph_clock.svg", seconds: 1500 }));
+      case "output_toggle": return addTile(make("Kulaklık / Hoparlör", { kind: "output_toggle", icon: "ph_headphones.svg", devices: [] }));
+      case "window_op": return addTile(make("Üste sabitle", { kind: "window_op", icon: "ph_desktop.svg", op: "always_on_top" }));
       case "folder": return addTile(make("Klasör", { kind: "folder", icon: "nebula_folder-apps.jpg",
         tiles: [{ id: uniqueId("klasor-tus"), kind: "mute_toggle", label: "Ses", icon: "nebula_audio-mixer-audio-on.jpg", color: "" }] }));
       case "mic_toggle": return addTile(make("Mikrofon", { kind: "mic_toggle", icon: "nebula_mic-on.jpg" }));
@@ -348,6 +374,31 @@
       case "media": return [field("Komut", selectInput(MEDIA, t.op, (v) => set({ op: v })))];
       case "power": return [field("İşlem", selectInput(POWER, t.op, (v) => set({ op: v })))];
       case "live": return [field("Gösterilecek", selectInput(LIVE, t.source, (v) => set({ source: v })))];
+      case "window_op": return [field("Pencere işlemi", selectInput(WIN_OPS, t.op || "always_on_top", (v) => set({ op: v })))];
+      case "output_toggle": {
+        const d0 = (t.devices || [])[0] || "", d1 = (t.devices || [])[1] || "";
+        const update = (i, val) => {
+          const arr = [i === 0 ? val : ((t.devices || [])[0] || ""), i === 1 ? val : ((t.devices || [])[1] || "")].map((s) => s.trim()).filter(Boolean);
+          set({ devices: arr });
+        };
+        return [
+          field("1. Ses cihazı adı (isteğe bağlı)", textInput(d0, (v) => update(0, v), "ör. Kulaklık")),
+          field("2. Ses cihazı adı (isteğe bağlı)", textInput(d1, (v) => update(1, v), "ör. Hoparlör")),
+          el("p", { className: "hint", textContent: "Boş bırakırsan bilgisayardaki aktif çıkışlar arasında sırayla geçiş yapar." }),
+        ];
+      }
+      case "timer": {
+        const secIn = el("input", { type: "number", min: 0, max: 86400, value: t.seconds ?? 1500 });
+        secIn.addEventListener("input", () => set({ seconds: Math.max(0, Math.min(86400, parseInt(secIn.value, 10) || 0)) }));
+        const presets = el("div", { className: "preset-row" });
+        for (const [name, sec] of [["25 dk", 1500], ["10 dk", 600], ["5 dk", 300], ["Kronometre", 0]]) {
+          const b = el("button", { type: "button", textContent: name });
+          b.addEventListener("click", () => { secIn.value = String(sec); set({ seconds: sec }); });
+          presets.append(b);
+        }
+        return [field("Süre (saniye · 0 = kronometre)", secIn), presets,
+          el("p", { className: "hint", textContent: "Telefonda dokun = başlat/durdur · basılı tut = sıfırla." })];
+      }
       case "slider": return [field("Kontrol edilecek", textInput(t.target, (v) => set({ target: v.trim() }), "master")),
         el("p", { className: "hint", textContent: "master = ana ses · mic = mikrofon · app:Discord = uygulama sesi · brightness:0 = 1. monitör parlaklığı" })];
       case "folder": {
