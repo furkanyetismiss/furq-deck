@@ -13,7 +13,11 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } },
   };
   const params = new URLSearchParams(location.search);
-  if (params.get("token")) store.set(TOKEN_KEY, params.get("token"));
+  let memToken = (params.get("token") || "").trim();
+  if (memToken) store.set(TOKEN_KEY, memToken);
+  const getToken = () => memToken || store.get(TOKEN_KEY) || "";
+  const setToken = (v) => { memToken = String(v || "").trim(); if (memToken) store.set(TOKEN_KEY, memToken); };
+  const clearToken = () => { memToken = ""; store.del(TOKEN_KEY); };
 
   const S = { ws: null, retry: 0, ui: null, pages: [], theme: {}, settings: {}, page: 0, view: "grid",
     audio: null, media: null, perf: null, dragging: false, dragTimer: null, lastSent: 0, timers: {} };
@@ -81,7 +85,7 @@
 
   // ------------------------------------------------------------ connection
   function connect() {
-    const token = store.get(TOKEN_KEY);
+    const token = getToken();
     if (!token) { $("pair").classList.add("show"); return; }
     S.ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
     S.ws.onopen = () => {
@@ -91,7 +95,7 @@
     S.ws.onmessage = (e) => handle(JSON.parse(e.data));
     S.ws.onclose = (e) => {
       $("liveDot")?.classList.add("off");
-      if (e.code === 4001) { store.del(TOKEN_KEY); $("pair").classList.add("show"); toast("Kod geçersiz", true); return; }
+      if (e.code === 4001) { clearToken(); $("pair").classList.add("show"); toast("Kod geçersiz", true); return; }
       if (e.code === 4029) $("offlineMsg").textContent = "Çok fazla hatalı kod. 5 dk bekle.";
       $("offline").classList.add("show");
       setTimeout(connect, Math.min(1000 * 2 ** S.retry++, 10000));
@@ -158,7 +162,10 @@
 
   // ------------------------------------------------------------ pages + rail
   function applyLayout(msg) {
-    if (msg.ui && S.ui && S.ui !== msg.ui) { location.reload(); return; }
+    if (msg.ui && S.ui && S.ui !== msg.ui) {
+      location.replace(`/?token=${encodeURIComponent(getToken())}&ui=${encodeURIComponent(msg.ui)}`);
+      return;
+    }
     if (msg.ui) S.ui = msg.ui;
     S.pages = msg.pages || []; S.theme = msg.theme || {}; S.settings = msg.settings || {};
     applyTheme();
@@ -510,7 +517,7 @@
     return b;
   }
   function renderLive() {
-    document.querySelectorAll(".live-tile").forEach((b) => {
+    document.querySelectorAll(".live-tile:not(.timer-tile)").forEach((b) => {
       const info = liveData(b.dataset.source);
       b.querySelector(".lt-val").textContent = info.text;
       const g = b.querySelector(".lt-gauge > i");
@@ -679,8 +686,9 @@
       chip.hidden = true;
       $("npTitle").textContent = "Bir şey çalmıyor"; $("npArtist").textContent = ""; $("npSrc").textContent = "";
       $("npThumb").removeAttribute("src"); $("npBar").style.transform = "scaleX(0)";
-      $("npPos").textContent = "0:00"; $("npDur").textContent = "0:00";
-      $("npPlayIcon").innerHTML = PLAY;
+      if ($("npPos")) $("npPos").textContent = "0:00";
+      if ($("npDur")) $("npDur").textContent = "0:00";
+      if ($("npPlayIcon")) $("npPlayIcon").innerHTML = PLAY;
       if (S.view === "media") renderSources();
       return;
     }
@@ -691,7 +699,7 @@
     $("npSrc").textContent = (m.pinned ? "📌 " : "") + m.app;
     if (m.thumb && $("npThumb").getAttribute("src") !== m.thumb) $("npThumb").src = m.thumb;
     else if (!m.thumb) $("npThumb").removeAttribute("src");
-    $("npPlayIcon").innerHTML = m.playing ? PAUSE : PLAY;
+    if ($("npPlayIcon")) $("npPlayIcon").innerHTML = m.playing ? PAUSE : PLAY;
     tickProgress();
     if (S.view === "media") renderSources();
   }
@@ -700,15 +708,16 @@
     const m = S.media;
     if (!m || !m.duration) {
       $("npBar").style.transform = "scaleX(0)";
-      $("npPos").textContent = "0:00"; $("npDur").textContent = "0:00";
+      if ($("npPos")) $("npPos").textContent = "0:00";
+      if ($("npDur")) $("npDur").textContent = "0:00";
       return;
     }
     let pos = m.position;
     if (m.playing && m.updated) pos += Math.max(0, Date.now() / 1000 - m.updated);
     pos = Math.min(m.duration, Math.max(0, pos));
     $("npBar").style.transform = `scaleX(${pos / m.duration})`;
-    $("npPos").textContent = fmtSec(pos);
-    $("npDur").textContent = fmtSec(m.duration);
+    if ($("npPos")) $("npPos").textContent = fmtSec(pos);
+    if ($("npDur")) $("npDur").textContent = fmtSec(m.duration);
   }
   setInterval(tickProgress, 1000);
 
@@ -849,11 +858,16 @@
   $("codeBtn").addEventListener("click", () => {
     const code = $("code").value.trim();
     if (!/^\d{6}$/.test(code)) { toast("Kod 6 haneli olmalı", true); return; }
-    store.set(TOKEN_KEY, code); $("pair").classList.remove("show"); connect();
+    setToken(code); $("pair").classList.remove("show"); connect();
   });
 
   async function wake() { try { await navigator.wakeLock?.request("screen"); } catch { /* not supported */ } }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      wake();
+      if (!S.ws || S.ws.readyState > 1) { S.retry = 0; connect(); }
+    }
+  });
   wake();
   setView("grid");
   connect();

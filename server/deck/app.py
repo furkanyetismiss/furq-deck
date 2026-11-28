@@ -350,15 +350,19 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
                 return JSONResponse({"error": "missing admin header"}, status_code=403)
         response = await call_next(request)
         if path == "/" or path.startswith(("/static", "/admin")):
-            # UI updates must reach the phone's WebView immediately (revalidate, don't guess)
-            response.headers["Cache-Control"] = "no-cache"
+            # UI updates must reach the phone's WebView immediately (never serve stale HTML/JS pairs)
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
         return response
 
     app.mount("/static", StaticFiles(directory=paths.STATIC), name="static")
 
     @app.get("/")
     async def phone_page():
-        return FileResponse(paths.STATIC / "phone" / "index.html")
+        html = (paths.STATIC / "phone" / "index.html").read_text(encoding="utf-8")
+        html = html.replace("/static/phone/deck.css", f"/static/phone/deck.css?v={hub.ui_hash}")
+        html = html.replace("/static/phone/deck.js", f"/static/phone/deck.js?v={hub.ui_hash}")
+        return Response(html, media_type="text/html; charset=utf-8")
 
     @app.get("/admin")
     async def admin_page():
@@ -455,10 +459,12 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
         ip = ws.client.host if ws.client else "?"
         token = ws.query_params.get("token", "")
         if hub.blocked(ip):
+            await ws.accept()
             await ws.close(code=4029)
             return
         if not secrets.compare_digest(token, cfg.token):
             hub.record_failure(ip)
+            await ws.accept()
             await ws.close(code=4001)
             return
         await ws.accept()

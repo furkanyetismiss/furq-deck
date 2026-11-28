@@ -249,6 +249,7 @@ class _RootState extends State<Root> {
       return SetupScreen(initialHost: _host, onSave: _save);
     }
     return DeckScreen(
+      key: ValueKey('$host|$code'),
       host: host,
       code: code,
       mac: _mac,
@@ -506,10 +507,11 @@ class _DeckScreenState extends State<DeckScreen> {
           },
           onPageFinished: (_) => unawaited(_fetchMac()),
           onWebResourceError: (error) {
-            if (error.isForMainFrame ?? true) _showOffline();
+            if (error.isForMainFrame == true) _showOffline();
           },
         ),
       )
+      ..clearCache()
       ..loadRequest(_url);
   }
 
