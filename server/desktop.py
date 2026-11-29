@@ -68,6 +68,10 @@ FIREWALL_RULE = "Furq! deck"
 DISCOVERY_PORT = 8766
 
 
+def _norm_path(s: str) -> str:
+    return s.replace("İ", "i").replace("I", "i").lower()
+
+
 def firewall_rule_exists() -> bool:
     """True only if an allow rule names *this* exe path (the exe may have been moved)."""
     import subprocess
@@ -75,33 +79,35 @@ def firewall_rule_exists() -> bool:
                             capture_output=True, creationflags=0x08000000)  # CREATE_NO_WINDOW
     if result.returncode != 0:
         return False
-    output = result.stdout.decode("oem", errors="ignore").lower()  # netsh prints in the console code page
-    return sys.executable.lower() in output
+    output = _norm_path(result.stdout.decode("oem", errors="ignore"))
+    return _norm_path(sys.executable) in output
 
 
 def ensure_firewall() -> None:
     """Phones must reach this exe on the LAN. Windows' first-run prompt is easy to
     dismiss, which silently creates *block* rules, so ask once and fix it with UAC:
-    drop Windows' auto rules for this exe and allow TCP 8765 + UDP 8766 from the
-    local subnet only."""
+    drop Windows' auto rules for this exe and allow TCP 8765 + UDP 8766 from
+    private LAN ranges (RFC 1918) so mesh/dual-band routers work reliably."""
     if not getattr(sys, "frozen", False) or firewall_rule_exists():
         return
     answer = ctypes.windll.user32.MessageBoxW(
         None,
         "Telefonun bu bilgisayara bağlanabilmesi için Windows Güvenlik Duvarı'nda izin gerekiyor.\n\n"
-        "İzin sadece aynı ağdaki (aynı modeme bağlı) cihazlara verilir. Şimdi ayarlansın mı?\n"
+        "İzin sadece yerel ağdaki (ev/ofis Wi-Fi) cihazlara verilir. Şimdi ayarlansın mı?\n"
         "(Windows yönetici onayı isteyecek.)",
         APP_NAME, 0x24)  # MB_YESNO | MB_ICONQUESTION
     if answer != 6:  # IDYES
         return
     exe = sys.executable
     auto_rule = Path(exe).name.lower()
+    lan_ranges = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
     commands = " & ".join([
         f'netsh advfirewall firewall delete rule name="{auto_rule}"',
+        f'netsh advfirewall firewall delete rule name="{Path(exe).stem}"',
         f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow program="{exe}" '
-        f'protocol=TCP localport={PORT} remoteip=localsubnet profile=any',
+        f'protocol=TCP localport={PORT} remoteip={lan_ranges} profile=any',
         f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow program="{exe}" '
-        f'protocol=UDP localport={DISCOVERY_PORT} remoteip=localsubnet profile=any',
+        f'protocol=UDP localport={DISCOVERY_PORT} remoteip={lan_ranges} profile=any',
     ])
     rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", f"/c {commands}", None, 0)
     if rc <= 32:

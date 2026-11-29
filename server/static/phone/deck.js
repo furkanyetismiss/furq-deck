@@ -90,11 +90,11 @@
     S.ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
     S.ws.onopen = () => {
       S.retry = 0; $("offline").classList.remove("show"); $("pair").classList.remove("show");
-      $("liveDot")?.classList.remove("off");
+      const dot = $("liveDot"); if (dot) dot.classList.remove("off");
     };
     S.ws.onmessage = (e) => handle(JSON.parse(e.data));
     S.ws.onclose = (e) => {
-      $("liveDot")?.classList.add("off");
+      const dot = $("liveDot"); if (dot) dot.classList.add("off");
       if (e.code === 4001) { clearToken(); $("pair").classList.add("show"); toast("Kod geçersiz", true); return; }
       if (e.code === 4029) $("offlineMsg").textContent = "Çok fazla hatalı kod. 5 dk bekle.";
       $("offline").classList.add("show");
@@ -183,7 +183,7 @@
       box.append(b);
     });
     $("railMedia").classList.toggle("on", S.view === "media");
-    $("pageTitle").textContent = S.view === "media" ? "Medya" : (S.pages[S.page]?.name || "Furq! deck");
+    $("pageTitle").textContent = S.view === "media" ? "Medya" : ((S.pages[S.page] && S.pages[S.page].name) || "Furq! deck");
   }
 
   function setView(view) {
@@ -326,7 +326,7 @@
 
   // ---- live Pomodoro / countdown / stopwatch tiles (tap = start/pause, hold = reset)
   function timerState(t) {
-    const initial = t.seconds ?? 1500;
+    const initial = t.seconds != null ? t.seconds : 1500;
     let st = S.timers[t.id];
     if (!st || st.initial !== initial) {
       st = S.timers[t.id] = { initial, running: false, elapsed: 0, startedAt: 0, done: false };
@@ -353,7 +353,7 @@
     const cap = el("div", { className: "keycap framed" });
     const head = el("div", { className: "lt-head" }, maskEl(t.icon && t.icon.startsWith("ph_") ? t.icon : "ph_clock.svg"),
       el("span", { className: "tm-state", textContent: t.seconds ? "HAZIR" : "KRONO" }));
-    const val = el("div", { className: "lt-val", textContent: fmtTimer(t.seconds ?? 1500) });
+    const val = el("div", { className: "lt-val", textContent: fmtTimer(t.seconds != null ? t.seconds : 1500) });
     const gauge = el("div", { className: "lt-gauge" }, el("i"));
     cap.append(head, val, gauge);
     b.append(cap, el("span", { className: "label", textContent: t.label }));
@@ -441,13 +441,17 @@
   // ---- slider tiles (2 columns OLED fader module)
   function sliderValue(target) {
     const a = S.audio;
-    if (target === "master") return a?.volume;
-    if (target === "mic") return a?.mic_volume;
+    if (target === "master") return a ? a.volume : undefined;
+    if (target === "mic") return a ? a.mic_volume : undefined;
     if (target.startsWith("app:")) {
       const name = target.slice(4).toLowerCase();
-      return a?.apps.find((x) => x.name.toLowerCase() === name)?.volume;
+      const found = a && a.apps ? a.apps.find((x) => x.name.toLowerCase() === name) : null;
+      return found ? found.volume : undefined;
     }
-    if (target.startsWith("brightness:")) return S.monitors?.find((m) => m.index === +target.slice(11))?.brightness ?? undefined;
+    if (target.startsWith("brightness:")) {
+      const m = S.monitors ? S.monitors.find((x) => x.index === +target.slice(11)) : null;
+      return m && m.brightness != null ? m.brightness : undefined;
+    }
     return undefined;
   }
   function sliderCommand(target, value) {
@@ -495,7 +499,7 @@
       case "cpu": return { text: p.cpu == null ? "--" : p.cpu + "%", frac: p.cpu == null ? 0 : p.cpu / 100 };
       case "gpu": return { text: p.gpu == null ? "--" : p.gpu + "%", frac: p.gpu == null ? 0 : p.gpu / 100 };
       case "ram": return { text: p.ram == null ? "--" : p.ram + "%", frac: p.ram == null ? 0 : p.ram / 100 };
-      case "media": return { text: S.media?.title || "—", frac: null };
+      case "media": return { text: (S.media && S.media.title) || "—", frac: null };
       default: return { text: "--", frac: null };
     }
   }
@@ -530,7 +534,8 @@
     const grid = $("grid"); grid.textContent = "";
     const folder = S.folder ? findTile(S.folder) : null;
     if (S.folder && !folder) S.folder = null;
-    const tiles = folder ? folder.tiles : (S.pages[S.page]?.tiles || []);
+    const curPage = S.pages[S.page];
+    const tiles = folder ? folder.tiles : ((curPage && curPage.tiles) || []);
     if (folder) {
       const cap = el("div", { className: "keycap framed" }, el("div", { className: "art" }, el("div", { className: "emoji", textContent: "←" })));
       const back = el("button", { className: "tile back-tile" }, cap, el("span", { className: "label", textContent: "Geri" }));
@@ -542,13 +547,16 @@
       return;
     }
     for (const t of tiles) grid.append(makeTile(t));
-    $("pageTitle").textContent = folder ? `${S.pages[S.page]?.name || ""} › ${folder.label}` : (S.pages[S.page]?.name || "Furq! deck");
+    $("pageTitle").textContent = folder ? `${(curPage && curPage.name) || ""} › ${folder.label}` : ((curPage && curPage.name) || "Furq! deck");
     renderToggles(); renderSliders(); renderLive(); renderTimers();
     fitGrid();
     if (tiles.some((t) => t.kind === "slider" && t.target.startsWith("brightness:")) && !S.monitors) send({ cmd: "monitors" });
   }
 
-  const finishRun = (id) => document.querySelector(`.tile.running[data-id="${CSS.escape(String(id))}"]`)?.classList.remove("running");
+  const finishRun = (id) => {
+    const n = document.querySelector(`.tile.running[data-id="${CSS.escape(String(id))}"]`);
+    if (n) n.classList.remove("running");
+  };
 
   function renderToggles() {
     if (!S.audio) return;
@@ -628,7 +636,7 @@
 
   // ------------------------------------------------------------ system sheet + topline
   function perfCell(k, v, frac, sub) {
-    const bar = el("div"); bar.style.transform = `scaleX(${frac ?? 0})`;
+    const bar = el("div"); bar.style.transform = `scaleX(${frac != null ? frac : 0})`;
     const cell = el("div", { className: "perf-cell" }, el("div", { className: "k", textContent: k }),
       el("div", { className: "v", textContent: v }), el("div", { className: "b" }, bar));
     if (sub) cell.append(el("div", { className: "k", textContent: sub }));
@@ -723,7 +731,7 @@
 
   function renderSources() {
     const box = $("sources"); box.textContent = "";
-    const list = S.media?.source_list || [];
+    const list = (S.media && S.media.source_list) || [];
     if (list.length < 2) return;
     const auto = el("button", { className: S.media && !S.media.pinned ? "on" : "" }, el("span", { textContent: "Otomatik" }));
     auto.addEventListener("click", () => { haptic(); send({ cmd: "media_pick", source: null }); });
@@ -834,15 +842,15 @@
     const now = new Date();
     $("idleTime").textContent = now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     $("idleDate").textContent = DAY_FMT.format(now);
-    $("idleMedia").textContent = S.media?.title ? `♪ ${S.media.title}${S.media.artist ? " — " + S.media.artist : ""}` : "";
-    $("idlePerf").textContent = S.perf ? `CPU ${S.perf.cpu}% · GPU ${S.perf.gpu ?? "--"}% · RAM ${S.perf.ram}%` : "";
+    $("idleMedia").textContent = S.media && S.media.title ? `♪ ${S.media.title}${S.media.artist ? " — " + S.media.artist : ""}` : "";
+    $("idlePerf").textContent = S.perf ? `CPU ${S.perf.cpu}% · GPU ${S.perf.gpu != null ? S.perf.gpu : "--"}% · RAM ${S.perf.ram}%` : "";
     const h = now.getHours();
     $("idle").classList.toggle("night", h >= 23 || h < 7);
   }
   setInterval(tickIdle, 5000);
   function resetIdle() {
     clearTimeout(idleTimer);
-    const minutes = S.settings.idle_minutes ?? 5;
+    const minutes = S.settings.idle_minutes != null ? S.settings.idle_minutes : 5;
     if (minutes > 0) idleTimer = setTimeout(showIdle, minutes * 60_000);
   }
   $("idle").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); $("idle").classList.remove("show"); resetIdle(); });
@@ -861,7 +869,7 @@
     setToken(code); $("pair").classList.remove("show"); connect();
   });
 
-  async function wake() { try { await navigator.wakeLock?.request("screen"); } catch { /* not supported */ } }
+  async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ } }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       wake();

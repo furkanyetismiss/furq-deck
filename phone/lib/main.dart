@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 const _kHost = 'host';
 const _kCode = 'code';
@@ -479,8 +480,11 @@ class DeckScreen extends StatefulWidget {
 
 class _DeckScreenState extends State<DeckScreen> {
   late final WebViewController _web;
+  bool _loading = true;
   bool _failed = false;
+  String? _errorDetail;
   Timer? _retryTimer;
+  Timer? _loadTimeout;
 
   Uri get _url => Uri(
         scheme: 'http',
@@ -497,6 +501,11 @@ class _DeckScreenState extends State<DeckScreen> {
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted) // the deck UI is JS
       ..setBackgroundColor(_bg)
+      ..setOnConsoleMessage((msg) {
+        if (msg.level == JavaScriptLogLevel.error && mounted && _loading) {
+          _showOffline('WebView JS hatası: ${msg.message}');
+        }
+      })
       ..setNavigationDelegate(
         NavigationDelegate(
           // Only ever show the configured PC; block any other navigation.
@@ -505,14 +514,43 @@ class _DeckScreenState extends State<DeckScreen> {
             final allowed = uri != null && uri.host == _url.host && uri.port == _url.port;
             return allowed ? NavigationDecision.navigate : NavigationDecision.prevent;
           },
-          onPageFinished: (_) => unawaited(_fetchMac()),
+          onPageStarted: (_) {
+            if (!mounted) return;
+            setState(() {
+              _loading = true;
+              _failed = false;
+            });
+            _armLoadTimeout();
+          },
+          onPageFinished: (_) {
+            _loadTimeout?.cancel();
+            if (mounted && _loading) setState(() => _loading = false);
+            unawaited(_fetchMac());
+          },
+          onHttpError: (error) {
+            final code = error.response?.statusCode;
+            if (code != null && code >= 400) {
+              _showOffline('Sunucu HTTP $code döndü (${widget.host})');
+            }
+          },
           onWebResourceError: (error) {
-            if (error.isForMainFrame == true) _showOffline();
+            if (error.isForMainFrame == true) {
+              _showOffline('Bağlantı hatası: ${error.description}');
+            }
           },
         ),
-      )
-      ..clearCache()
-      ..loadRequest(_url);
+      );
+    _armLoadTimeout();
+    unawaited(_web.loadRequest(_url));
+  }
+
+  void _armLoadTimeout() {
+    _loadTimeout?.cancel();
+    _loadTimeout = Timer(const Duration(seconds: 8), () {
+      if (mounted && _loading && !_failed) {
+        _showOffline('Sayfa 8 sn içinde yüklenemedi (${widget.host}). Aynı Wi-Fi ve Güvenlik Duvarını kontrol et.');
+      }
+    });
   }
 
   Future<void> _fetchMac() async {
@@ -533,23 +571,47 @@ class _DeckScreenState extends State<DeckScreen> {
     }
   }
 
-  void _showOffline() {
+  void _showOffline([String? detail]) {
+    _loadTimeout?.cancel();
     if (!mounted) return;
-    setState(() => _failed = true);
+    setState(() {
+      _loading = false;
+      _failed = true;
+      _errorDetail = detail;
+    });
     _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 5), _reload);
+    _retryTimer = Timer(const Duration(seconds: 6), _reload);
   }
 
   void _reload() {
     _retryTimer?.cancel();
     if (!mounted) return;
-    setState(() => _failed = false);
+    setState(() {
+      _failed = false;
+      _loading = true;
+      _errorDetail = null;
+    });
+    _armLoadTimeout();
     unawaited(_web.loadRequest(_url));
+  }
+
+  Widget _buildWebView() {
+    final platform = _web.platform;
+    if (platform is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(
+          controller: platform,
+          displayWithHybridComposition: true,
+        ),
+      );
+    }
+    return WebViewWidget(controller: _web);
   }
 
   @override
   void dispose() {
     _retryTimer?.cancel();
+    _loadTimeout?.cancel();
     super.dispose();
   }
 
@@ -560,11 +622,28 @@ class _DeckScreenState extends State<DeckScreen> {
       child: Scaffold(
         body: Stack(
           children: [
-            WebViewWidget(controller: _web),
+            _buildWebView(),
+            if (_loading && !_failed)
+              Container(
+                color: _bg,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                    const SizedBox(height: 14),
+                    Text("PC'ye bağlanılıyor (${widget.host})…", style: const TextStyle(color: _muted)),
+                    const SizedBox(height: 16),
+                    OutlinedButton(onPressed: widget.onSettings, child: const Text('Ayarlar')),
+                  ],
+                ),
+              ),
             if (_failed)
               _OfflinePanel(
                 host: widget.host,
                 mac: widget.mac,
+                detail: _errorDetail,
                 onRetry: _reload,
                 onSettings: widget.onSettings,
               ),
@@ -590,12 +669,14 @@ class _OfflinePanel extends StatefulWidget {
   const _OfflinePanel({
     required this.host,
     this.mac,
+    this.detail,
     required this.onRetry,
     required this.onSettings,
   });
 
   final String host;
   final String? mac;
+  final String? detail;
   final VoidCallback onRetry;
   final VoidCallback onSettings;
 
@@ -642,8 +723,9 @@ class _OfflinePanelState extends State<_OfflinePanel> {
           const SizedBox(height: 8),
           Text(
             note ??
+                widget.detail ??
                 'PC açık ve Furq! deck çalışıyor mu? Telefon aynı Wi-Fi ağında mı? '
-                '5 sn içinde tekrar denenecek.',
+                    '6 sn içinde tekrar denenecek.',
             textAlign: TextAlign.center,
             style: TextStyle(color: note != null ? _accent : _muted),
           ),

@@ -324,9 +324,18 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        if await asyncio.to_thread(fill_missing_icons, cfg):
-            await hub.send_all(hub.layout())
-        tasks = [asyncio.create_task(hub.poll_forever()), asyncio.create_task(hub.meter_forever())]
+        async def _fill_icons_bg() -> None:
+            try:
+                if await asyncio.to_thread(fill_missing_icons, cfg):
+                    await hub.send_all(hub.layout())
+            except Exception:
+                log.warning("background icon fill failed", exc_info=True)
+
+        tasks = [
+            asyncio.create_task(_fill_icons_bg()),
+            asyncio.create_task(hub.poll_forever()),
+            asyncio.create_task(hub.meter_forever()),
+        ]
         discovery = await start_discovery(info)
         yield
         for task in tasks:
