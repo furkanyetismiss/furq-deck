@@ -109,10 +109,15 @@
   </section>
 
   <section class="idle" id="idle" aria-label="Saat">
-    <div class="idle-time" id="idleTime">--:--</div>
-    <div class="idle-date" id="idleDate"></div>
-    <div class="idle-media" id="idleMedia"></div>
-    <div class="idle-perf" id="idlePerf"></div>
+    <video class="idle-bg" id="idleVideo" autoplay loop muted playsinline hidden></video>
+    <img class="idle-bg" id="idleImg" alt="" hidden>
+    <div class="idle-scrim" aria-hidden="true"></div>
+    <div class="idle-fg">
+      <div class="idle-time" id="idleTime">--:--</div>
+      <div class="idle-date" id="idleDate"></div>
+      <div class="idle-media" id="idleMedia"></div>
+      <div class="idle-perf" id="idlePerf"></div>
+    </div>
   </section>
 
   <div class="overlay" id="pair">

@@ -40,7 +40,8 @@ MAX_TYPE_TEXT = 200
 DEFAULT_ACCENT = "#40e0d0"  # RGB turquoise (64, 224, 208)
 THEME_PRESETS = ("nebula", "studio", "ceramic", "nord", "mocha")
 DEFAULT_THEME = {"accent": DEFAULT_ACCENT, "mode": "auto", "preset": "nebula"}
-DEFAULT_SETTINGS = {"idle_minutes": 5, "pc_name": "", "columns": 4}
+DEFAULT_SETTINGS = {"idle_minutes": 5, "pc_name": "", "columns": 4, "screensaver": ""}
+SCREENSAVER_EXTS = (".mp4", ".webm", ".gif", ".png", ".jpg", ".jpeg", ".webp")
 
 
 class ConfigError(ValueError):
@@ -216,7 +217,14 @@ def validate_settings(raw: Any) -> dict:
     columns = raw.get("columns", DEFAULT_SETTINGS["columns"])
     if not isinstance(columns, int) or not 3 <= columns <= 6:
         raise ConfigError("columns must be 3-6")
-    return {"idle_minutes": idle, "pc_name": name.strip(), "columns": columns}
+    screensaver = raw.get("screensaver", "")
+    if not isinstance(screensaver, str) or len(screensaver) > 96:
+        raise ConfigError("screensaver must be a valid filename")
+    screensaver = screensaver.strip()
+    if screensaver:
+        if screensaver != Path(screensaver).name or not screensaver.lower().endswith(SCREENSAVER_EXTS):
+            raise ConfigError("unsupported screensaver file")
+    return {"idle_minutes": idle, "pc_name": name.strip(), "columns": columns, "screensaver": screensaver}
 
 
 def migrate(data: dict) -> dict:

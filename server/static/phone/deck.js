@@ -83,17 +83,39 @@
     return S.theme.accent || "#40e0d0";
   }
 
-  // ------------------------------------------------------------ connection
+  // ------------------------------------------------------------ connection + 10s heartbeat
+  let pingTimer = null, pongTimer = null;
+  function stopHeartbeat() {
+    clearInterval(pingTimer); clearTimeout(pongTimer);
+    pingTimer = null; pongTimer = null;
+  }
+  function startHeartbeat() {
+    stopHeartbeat();
+    pingTimer = setInterval(() => {
+      if (!S.ws || S.ws.readyState !== 1) return;
+      clearTimeout(pongTimer);
+      pongTimer = setTimeout(() => {
+        if (S.ws && S.ws.readyState === 1) {
+          try { S.ws.close(); } catch (err) { /* ignore */ }
+        }
+      }, 6000);
+      send({ cmd: "ping" });
+    }, 10_000);
+  }
+
   function connect() {
     const token = getToken();
     if (!token) { $("pair").classList.add("show"); return; }
+    stopHeartbeat();
     S.ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
     S.ws.onopen = () => {
       S.retry = 0; $("offline").classList.remove("show"); $("pair").classList.remove("show");
       const dot = $("liveDot"); if (dot) dot.classList.remove("off");
+      startHeartbeat();
     };
-    S.ws.onmessage = (e) => handle(JSON.parse(e.data));
+    S.ws.onmessage = (e) => { clearTimeout(pongTimer); handle(JSON.parse(e.data)); };
     S.ws.onclose = (e) => {
+      stopHeartbeat();
       const dot = $("liveDot"); if (dot) dot.classList.add("off");
       if (e.code === 4001) { clearToken(); $("pair").classList.add("show"); toast("Kod geçersiz", true); return; }
       if (e.code === 4029) $("offlineMsg").textContent = "Çok fazla hatalı kod. 5 dk bekle.";
@@ -104,6 +126,7 @@
 
   function handle(msg) {
     switch (msg.type) {
+      case "pong": break;
       case "layout": applyLayout(msg); break;
       case "state":
         S.audio = msg.audio; S.media = msg.media; S.perf = msg.perf;
@@ -161,6 +184,18 @@
   setInterval(applyTheme, 60_000);
 
   // ------------------------------------------------------------ pages + rail
+  const preloadedIcons = new Set();
+  function preloadIcons() {
+    for (const t of allTiles()) {
+      const icon = t.icon || "";
+      if (icon && !icon.startsWith("ph_") && IMG_RE.test(icon) && !preloadedIcons.has(icon)) {
+        preloadedIcons.add(icon);
+        const im = new Image();
+        im.src = iconUrl(icon);
+      }
+    }
+  }
+
   function applyLayout(msg) {
     if (msg.ui && S.ui && S.ui !== msg.ui) {
       location.replace(`/?token=${encodeURIComponent(getToken())}&ui=${encodeURIComponent(msg.ui)}`);
@@ -171,6 +206,8 @@
     applyTheme();
     const saved = S.pages.findIndex((p) => p.id === store.get(PAGE_KEY));
     S.page = saved >= 0 ? saved : Math.min(S.page, Math.max(0, S.pages.length - 1));
+    preloadIcons();
+    syncScreensaver();
     renderRail(); renderTiles(); resetIdle();
   }
 
@@ -830,12 +867,50 @@
   kb.addEventListener("input", (e) => { if (!composing && !e.isComposing) flushKb(); });
   kb.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send({ cmd: "key", key: "enter" }); } });
 
-  // ------------------------------------------------------------ idle clock
-  let idleTimer = null;
+  // ------------------------------------------------------------ idle clock + animated screensaver
+  let idleTimer = null, curScreensaver = "";
   const DAY_FMT = new Intl.DateTimeFormat("tr-TR", { weekday: "long", day: "numeric", month: "long" });
+  function syncScreensaver() {
+    const name = (S.settings && S.settings.screensaver) || "";
+    const idleEl = $("idle"), vid = $("idleVideo"), img = $("idleImg");
+    if (!idleEl || !vid || !img) return;
+    if (name === curScreensaver) return;
+    curScreensaver = name;
+    if (!name) {
+      idleEl.classList.remove("has-bg");
+      vid.hidden = true; vid.pause(); vid.removeAttribute("src"); vid.load();
+      img.hidden = true; img.removeAttribute("src");
+      return;
+    }
+    const url = "/media/screensaver/" + encodeURIComponent(name);
+    idleEl.classList.add("has-bg");
+    if (/\.(mp4|webm)$/i.test(name)) {
+      img.hidden = true; img.removeAttribute("src");
+      vid.hidden = false; vid.src = url; vid.muted = true; vid.loop = true;
+      if (idleEl.classList.contains("show")) {
+        const p = vid.play(); if (p && p.catch) p.catch(() => {});
+      }
+    } else {
+      vid.hidden = true; vid.pause(); vid.removeAttribute("src");
+      img.hidden = false; img.src = url;
+    }
+  }
   function showIdle() {
     if ($("pad").classList.contains("show")) { resetIdle(); return; }
-    closeSheets(); $("idle").classList.add("show"); tickIdle();
+    closeSheets();
+    syncScreensaver();
+    $("idle").classList.add("show");
+    const vid = $("idleVideo");
+    if (vid && !vid.hidden && vid.src) {
+      const p = vid.play(); if (p && p.catch) p.catch(() => {});
+    }
+    tickIdle();
+  }
+  function hideIdle() {
+    $("idle").classList.remove("show");
+    const vid = $("idleVideo");
+    if (vid && !vid.paused) vid.pause();
+    resetIdle();
   }
   function tickIdle() {
     if (!$("idle").classList.contains("show")) return;
@@ -853,7 +928,8 @@
     const minutes = S.settings.idle_minutes != null ? S.settings.idle_minutes : 5;
     if (minutes > 0) idleTimer = setTimeout(showIdle, minutes * 60_000);
   }
-  $("idle").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); $("idle").classList.remove("show"); resetIdle(); });
+  $("idle").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); hideIdle(); });
+  $("clock").addEventListener("click", () => { haptic(8); showIdle(); });
   document.addEventListener("pointerdown", resetIdle, { capture: true });
 
   // ------------------------------------------------------------ wiring

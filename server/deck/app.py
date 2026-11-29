@@ -10,6 +10,7 @@ import re
 import secrets
 import socket
 import time
+import urllib.parse
 import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -31,7 +32,12 @@ FAIL_LIMIT, FAIL_WINDOW = 5, 300  # 5 bad codes per 5 min per IP
 POLL_SECONDS = 1.0
 METER_SECONDS = 0.15
 MAX_ICON_BYTES = 1_000_000
+MAX_SCREENSAVER_BYTES = 50_000_000
 ICON_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
+SCREENSAVER_TYPES = {
+    ".mp4": "video/mp4", ".webm": "video/webm", ".gif": "image/gif",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+}
 VERSION = "1.0.0"
 
 
@@ -182,6 +188,9 @@ async def run_command(hub: Hub, ws: WebSocket, msg: dict) -> str | None:
         return await press(hub, tile)
     elif cmd == "notify":
         await asyncio.to_thread(actions.notify_beep)
+        return None
+    elif cmd == "ping":
+        await hub.send(ws, {"type": "pong"})
         return None
     elif cmd in ("mouse_move", "mouse_button", "mouse_scroll"):
         _mouse(msg)
@@ -386,6 +395,14 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
             raise HTTPException(404, "icon not found")
         return FileResponse(found, media_type=ICON_TYPES[found.suffix.lower()], headers={
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400, immutable"})
+
+    @app.get("/media/screensaver/{name}")
+    async def screensaver_file(name: str):
+        found = paths.find_icon(name)
+        if found is None or found.suffix.lower() not in SCREENSAVER_TYPES:
+            raise HTTPException(404, "screensaver not found")
+        return FileResponse(found, media_type=SCREENSAVER_TYPES[found.suffix.lower()], headers={
             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"})
 
     @app.get("/api/info")
@@ -453,6 +470,40 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
         (paths.USER_ICONS / name).write_bytes(data)
         return {"icon": name}
 
+    @app.post("/api/admin/screensaver")
+    async def upload_screensaver(request: Request):
+        raw_name = urllib.parse.unquote(request.headers.get("x-filename", ""))
+        suffix = Path(raw_name).suffix.lower()
+        if suffix not in SCREENSAVER_TYPES:
+            raise HTTPException(400, "sadece mp4, webm, gif, png, jpg veya webp")
+        data = await request.body()
+        if not data or len(data) > MAX_SCREENSAVER_BYTES:
+            raise HTTPException(400, "dosya boş ya da 50 MB'tan büyük")
+        paths.USER_ICONS.mkdir(parents=True, exist_ok=True)
+        for old in paths.USER_ICONS.glob("screensaver_*"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        name = f"screensaver_{secrets.token_hex(6)}{suffix}"
+        (paths.USER_ICONS / name).write_bytes(data)
+        cfg.replace_layout({"pages": cfg.pages, "theme": cfg.theme,
+                            "settings": {**cfg.settings, "screensaver": name}})
+        await hub.send_all(hub.layout())
+        return {"screensaver": name}
+
+    @app.delete("/api/admin/screensaver")
+    async def clear_screensaver():
+        for old in paths.USER_ICONS.glob("screensaver_*"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        cfg.replace_layout({"pages": cfg.pages, "theme": cfg.theme,
+                            "settings": {**cfg.settings, "screensaver": ""}})
+        await hub.send_all(hub.layout())
+        return {"screensaver": ""}
+
     @app.post("/api/admin/test/{tile_id}")
     async def test_tile(tile_id: str):
         tile = cfg.find_tile(tile_id)
@@ -488,7 +539,8 @@ def create_app(config_path: Path | None = None, port: int = 8765) -> FastAPI:
                 msg = json.loads(await ws.receive_text())
                 try:
                     note = await run_command(hub, ws, msg)
-                    if not str(msg.get("cmd", "")).startswith("mouse"):
+                    cmd_name = str(msg.get("cmd", ""))
+                    if not cmd_name.startswith("mouse") and cmd_name != "ping":
                         ack = {"type": "ack", "id": msg.get("id")}
                         if note:
                             ack["message"] = note

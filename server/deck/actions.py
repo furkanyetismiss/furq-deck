@@ -7,6 +7,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 
@@ -151,9 +152,42 @@ def power(op: str) -> None:
         raise ValueError(f"bad power op {op!r}")
 
 
+def _relaunch_running_app(hint: str) -> bool:
+    """If an app matching ``hint`` (e.g. Discord) is already running in tray, invoke its real exe."""
+    import psutil
+    key = re.sub(r"[^a-z0-9]", "", hint.lower())
+    if len(key) < 3:
+        return False
+    for proc in psutil.process_iter(["name", "exe"]):
+        try:
+            pname = (proc.info.get("name") or "").lower()
+            pexe = proc.info.get("exe") or ""
+            if not pexe or not pname.endswith(".exe"):
+                continue
+            stem = re.sub(r"[^a-z0-9]", "", pname[:-4])
+            if stem and (stem == key or key in stem):
+                os.startfile(pexe)  # noqa: S606
+                return True
+        except (psutil.Error, OSError):
+            continue
+    return False
+
+
 def launch(target: str) -> None:
     """Open a configured target (exe path, steam:// URL, URI scheme)."""
-    os.startfile(target)  # noqa: S606 - target comes only from local admin config
+    # For relocated Squirrel/Store shortcuts (e.g. Discord in tray), try the live process exe if running
+    if target.lower().startswith("shell:appsfolder\\"):
+        tail = target.split("\\", 1)[1].split("!")[-1].split(".")[-1]
+        if tail and _relaunch_running_app(tail):
+            return
+    try:
+        os.startfile(target)  # noqa: S606 - target comes only from local admin config
+    except OSError:
+        if target.lower().startswith("shell:appsfolder\\"):
+            tail = target.split("\\", 1)[1].split("!")[-1].split(".")[-1]
+            if tail and _relaunch_running_app(tail):
+                return
+        raise
 
 
 # ---------------------------------------------------------------- audio

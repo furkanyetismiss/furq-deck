@@ -240,6 +240,19 @@ class _RootState extends State<Root> {
     if (mounted) setState(() => _mac = mac);
   }
 
+  Future<void> _updateHost(String host, {String? mac}) async {
+    if (host == _host) return;
+    await widget.prefs.setString(_kHost, host);
+    if (mac != null && parseMac(mac) != null) {
+      await widget.prefs.setString(_kMac, mac);
+    }
+    if (!mounted) return;
+    setState(() {
+      _host = host;
+      if (mac != null && parseMac(mac) != null) _mac = mac;
+    });
+  }
+
   void _openSettings() => setState(() => _code = null);
 
   @override
@@ -255,6 +268,7 @@ class _RootState extends State<Root> {
       code: code,
       mac: _mac,
       onMac: _saveMac,
+      onHostChanged: _updateHost,
       onSettings: _openSettings,
     );
   }
@@ -465,6 +479,7 @@ class DeckScreen extends StatefulWidget {
     required this.code,
     this.mac,
     required this.onMac,
+    required this.onHostChanged,
     required this.onSettings,
   });
 
@@ -472,6 +487,7 @@ class DeckScreen extends StatefulWidget {
   final String code;
   final String? mac;
   final Future<void> Function(String mac) onMac;
+  final Future<void> Function(String host, {String? mac}) onHostChanged;
   final VoidCallback onSettings;
 
   @override
@@ -540,8 +556,32 @@ class _DeckScreenState extends State<DeckScreen> {
           },
         ),
       );
+    final platform = _web.platform;
+    if (platform is AndroidWebViewController) {
+      unawaited(platform.setMediaPlaybackRequiresUserGesture(false));
+    }
     _armLoadTimeout();
     unawaited(_web.loadRequest(_url));
+  }
+
+  bool _rediscovering = false;
+  Future<void> _tryRediscover() async {
+    if (_rediscovering || !mounted) return;
+    _rediscovering = true;
+    try {
+      final pcs = await discoverPcs(listenFor: const Duration(milliseconds: 1400));
+      if (!mounted || pcs.isEmpty) return;
+      FoundPc? match;
+      if (widget.mac != null) {
+        match = pcs.where((p) => p.mac == widget.mac).firstOrNull;
+      }
+      match ??= pcs.length == 1 ? pcs.first : null;
+      if (match != null && match.host != widget.host) {
+        await widget.onHostChanged(match.host, mac: match.mac);
+      }
+    } finally {
+      _rediscovering = false;
+    }
   }
 
   void _armLoadTimeout() {
@@ -581,6 +621,7 @@ class _DeckScreenState extends State<DeckScreen> {
     });
     _retryTimer?.cancel();
     _retryTimer = Timer(const Duration(seconds: 6), _reload);
+    unawaited(_tryRediscover());
   }
 
   void _reload() {

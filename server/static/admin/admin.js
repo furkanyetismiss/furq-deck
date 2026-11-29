@@ -230,11 +230,39 @@
   function renderSettings() {
     $("pcName").value = L.settings.pc_name || ""; $("columns").value = String(L.settings.columns || 4);
     $("idle").value = String(L.settings.idle_minutes ?? 5);
+    const ss = L.settings.screensaver || "";
+    if ($("ssName")) $("ssName").textContent = ss ? `Aktif: ${ss}` : "Varsayılan (saf OLED siyah)";
+    if ($("ssClearBtn")) $("ssClearBtn").disabled = !ss;
   }
   const setSetting = (k, v) => { L = { ...L, settings: { ...L.settings, [k]: v } }; markDirty(); };
   $("pcName").addEventListener("input", (e) => setSetting("pc_name", e.target.value.slice(0, 32)));
   $("columns").addEventListener("change", (e) => setSetting("columns", +e.target.value));
   $("idle").addEventListener("change", (e) => setSetting("idle_minutes", Math.max(0, Math.min(120, +e.target.value || 0))));
+  $("ssUploadBtn")?.addEventListener("click", () => $("ssUpload").click());
+  $("ssUpload")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    if (file.size > 50_000_000) { status("Video/resim 50 MB'tan küçük olmalı", "err"); return; }
+    try {
+      status("Ekran koruyucu yükleniyor…");
+      const res = await fetch("/api/admin/screensaver", {
+        method: "POST",
+        headers: { "X-PCDeck-Admin": "1", "X-Filename": encodeURIComponent(file.name) },
+        body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.error || res.statusText);
+      L = { ...L, settings: { ...L.settings, screensaver: data.screensaver } };
+      renderSettings(); status("Ekran koruyucu telefona gönderildi ✓", "ok");
+    } catch (err) { status(err.message || "Yüklenemedi", "err"); }
+  });
+  $("ssClearBtn")?.addEventListener("click", async () => {
+    try {
+      await api("DELETE", "/api/admin/screensaver");
+      L = { ...L, settings: { ...L.settings, screensaver: "" } };
+      renderSettings(); status("Ekran koruyucu kaldırıldı", "ok");
+    } catch (err) { status(err.message, "err"); }
+  });
 
   // ------------------------------------------------------------ grid (OLED Nebula previews)
   function tilePreview(t) {

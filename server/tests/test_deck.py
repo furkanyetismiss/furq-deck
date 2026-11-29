@@ -392,3 +392,21 @@ def test_ws_set_theme_updates_layout(app):
         assert updated["type"] == "layout"
         assert updated["theme"]["preset"] == "nord"
         assert app.state.hub.cfg.theme["preset"] == "nord"
+
+
+def test_ws_ping_returns_pong_and_screensaver_upload(app):
+    local = TestClient(app, client=LOCAL)
+    up = local.post("/api/admin/screensaver", headers={**ADMIN, "X-Filename": "loop.mp4"}, content=b"\x00\x00\x00\x18ftypmp42")
+    assert up.status_code == 200
+    name = up.json()["screensaver"]
+    assert name.startswith("screensaver_") and name.endswith(".mp4")
+    got = TestClient(app, client=LAN).get(f"/media/screensaver/{name}")
+    assert got.status_code == 200 and got.headers["content-type"] == "video/mp4"
+    with TestClient(app, client=LAN) as c, _ws(c, app) as ws:
+        layout = json.loads(ws.receive_text())
+        assert layout["settings"]["screensaver"] == name
+        ws.receive_text()  # state
+        ws.send_text(json.dumps({"cmd": "ping"}))
+        assert json.loads(ws.receive_text()) == {"type": "pong"}
+    assert local.delete("/api/admin/screensaver", headers=ADMIN).status_code == 200
+    assert app.state.hub.cfg.settings["screensaver"] == ""

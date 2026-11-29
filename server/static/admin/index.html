@@ -50,6 +50,14 @@
         <select id="columns"><option value="3">Çok büyük · 3 sütun</option><option value="4">Büyük · 4 sütun</option>
           <option value="5">Orta · 5 sütun</option><option value="6">Küçük · 6 sütun</option></select></label>
       <label>Saat ekranı (dakika boşta kalınca, 0 = kapalı)<input id="idle" type="number" min="0" max="120"></label>
+      <label>Ekran koruyucu arka planı (MP4 / GIF / Resim)
+        <div class="row2">
+          <button id="ssUploadBtn" type="button">Video / GIF yükle…</button>
+          <button id="ssClearBtn" type="button" class="danger">Kaldır</button>
+        </div>
+        <input type="file" id="ssUpload" accept=".mp4,.webm,.gif,.png,.jpg,.jpeg,.webp" hidden>
+        <small class="hint" id="ssName">Varsayılan (saf OLED siyah)</small>
+      </label>
     </div>
   </aside>
 
