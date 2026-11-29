@@ -132,8 +132,11 @@ def focus(hwnd: int) -> None:
     if _user32.IsIconic(hwnd):
         _user32.ShowWindow(hwnd, SW_RESTORE)
     # Windows only lets the process that received the last input steal focus;
-    # a synthetic Alt tap satisfies that rule.
-    send_keys(["alt"])
+    # a synthetic Alt tap satisfies that rule (best-effort if an elevated window has focus).
+    try:
+        send_keys(["alt"])
+    except OSError:
+        pass
     if not _user32.SetForegroundWindow(hwnd):
         raise ValueError("pencere öne getirilemedi")
 

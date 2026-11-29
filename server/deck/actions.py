@@ -152,11 +152,33 @@ def power(op: str) -> None:
         raise ValueError(f"bad power op {op!r}")
 
 
+_GENERIC_APP_TOKENS = frozenset({
+    "app", "exe", "pwa", "client", "launcher", "desktop", "main", "start", "game", "helper", "host",
+})
+
+
+def _appsfolder_hint(target: str) -> str:
+    """Extract a specific executable stem hint from a shell:AppsFolder target, or '' if generic."""
+    rest = target.split("\\", 1)[1] if "\\" in target else ""
+    if not rest:
+        return ""
+    part = rest.split("!")[-1].rsplit("\\", 1)[-1]
+    if part.lower().endswith(".exe"):
+        part = part[:-4]
+    tail = part.rsplit(".", 1)[-1]
+    key = re.sub(r"[^a-z0-9]", "", tail.lower())
+    if len(key) < 4 or key in _GENERIC_APP_TOKENS:
+        return ""
+    return key
+
+
 def _relaunch_running_app(hint: str) -> bool:
-    """If an app matching ``hint`` (e.g. Discord) is already running in tray, invoke its real exe."""
+    """Fallback ONLY when os.startfile(target) fails: wake an already-running non-system exe by exact stem."""
+    import subprocess
+    from pathlib import Path
     import psutil
-    key = re.sub(r"[^a-z0-9]", "", hint.lower())
-    if len(key) < 3:
+
+    if len(hint) < 4 or hint in _GENERIC_APP_TOKENS:
         return False
     for proc in psutil.process_iter(["name", "exe"]):
         try:
@@ -164,10 +186,23 @@ def _relaunch_running_app(hint: str) -> bool:
             pexe = proc.info.get("exe") or ""
             if not pexe or not pname.endswith(".exe"):
                 continue
+            low_exe = pexe.lower()
+            if "\\windows\\" in low_exe or "\\windowsapps\\" in low_exe:
+                continue
             stem = re.sub(r"[^a-z0-9]", "", pname[:-4])
-            if stem and (stem == key or key in stem):
+            if stem != hint:
+                continue
+            exe_path = Path(pexe)
+            # Squirrel/Electron apps live in ...\app-x.y.z\App.exe with Update.exe in parent
+            update_exe = exe_path.parent.parent / "Update.exe"
+            if exe_path.parent.name.lower().startswith("app-") and update_exe.is_file():
+                subprocess.Popen(
+                    [str(update_exe), "--processStart", exe_path.name],
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            else:
                 os.startfile(pexe)  # noqa: S606
-                return True
+            return True
         except (psutil.Error, OSError):
             continue
     return False
@@ -175,17 +210,12 @@ def _relaunch_running_app(hint: str) -> bool:
 
 def launch(target: str) -> None:
     """Open a configured target (exe path, steam:// URL, URI scheme)."""
-    # For relocated Squirrel/Store shortcuts (e.g. Discord in tray), try the live process exe if running
-    if target.lower().startswith("shell:appsfolder\\"):
-        tail = target.split("\\", 1)[1].split("!")[-1].split(".")[-1]
-        if tail and _relaunch_running_app(tail):
-            return
     try:
         os.startfile(target)  # noqa: S606 - target comes only from local admin config
     except OSError:
         if target.lower().startswith("shell:appsfolder\\"):
-            tail = target.split("\\", 1)[1].split("!")[-1].split(".")[-1]
-            if tail and _relaunch_running_app(tail):
+            hint = _appsfolder_hint(target)
+            if hint and _relaunch_running_app(hint):
                 return
         raise
 

@@ -410,3 +410,57 @@ def test_ws_ping_returns_pong_and_screensaver_upload(app):
         assert json.loads(ws.receive_text()) == {"type": "pong"}
     assert local.delete("/api/admin/screensaver", headers=ADMIN).status_code == 200
     assert app.state.hub.cfg.settings["screensaver"] == ""
+
+
+def test_launch_tries_startfile_first_and_never_hijacks_generic_or_uwp(monkeypatch):
+    from types import SimpleNamespace
+    import psutil
+    from deck import actions
+
+    calls = []
+    monkeypatch.setattr(actions.os, "startfile", lambda t: calls.append(t))
+    # Even when matching processes exist, shell:AppsFolder MUST go to os.startfile first
+    fake_procs = [
+        SimpleNamespace(info={"name": "LockApp.exe", "exe": r"C:\Windows\SystemApps\LockApp\LockApp.exe"}),
+        SimpleNamespace(info={"name": "SearchIndexer.exe", "exe": r"C:\Windows\System32\SearchIndexer.exe"}),
+        SimpleNamespace(info={"name": "chrome-native-host.exe", "exe": r"C:\Users\u\Claude\chrome-native-host.exe"}),
+        SimpleNamespace(info={"name": "Spotify.exe", "exe": r"C:\Program Files\WindowsApps\Spotify\Spotify.exe"}),
+        SimpleNamespace(info={"name": "Discord.exe", "exe": r"C:\Users\u\Discord\app-1.0\Discord.exe"}),
+    ]
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: fake_procs)
+
+    for target in (
+        r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+        r"shell:AppsFolder\Chrome",
+        r"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+        r"shell:AppsFolder\com.squirrel.Discord.Discord",
+        r"shell:AppsFolder\{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\Steam\Steam.exe",
+    ):
+        calls.clear()
+        actions.launch(target)
+        assert calls == [target]
+
+    # When os.startfile fails on broken shortcut, generic/substring/UWP/system procs are NOT launched
+    def fail_startfile(t):
+        calls.append(t)
+        if t.lower().startswith("shell:appsfolder\\"):
+            raise OSError("missing shortcut")
+
+    monkeypatch.setattr(actions.os, "startfile", fail_startfile)
+    for blocked in (
+        r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+        r"shell:AppsFolder\Chrome",
+        r"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+    ):
+        calls.clear()
+        with pytest.raises(OSError):
+            actions.launch(blocked)
+        assert calls == [blocked]
+
+    # Exact non-system match (Discord) works as fallback when shortcut fails
+    calls.clear()
+    actions.launch(r"shell:AppsFolder\com.squirrel.Discord.Discord")
+    assert calls == [
+        r"shell:AppsFolder\com.squirrel.Discord.Discord",
+        r"C:\Users\u\Discord\app-1.0\Discord.exe",
+    ]
